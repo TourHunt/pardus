@@ -80,7 +80,7 @@ for (const s of steps) {
     case 'curve': await click('.editor [data-x="curve"]'); await W(800); await snap('curve'); break;
     case 'cancel': await click('.editor [data-e="cancel"]'); await W(700); break;
     case 'done': await click('.editor [data-e="done"]'); await W(1500); await snap('after-done'); break;
-    case 'darkroom': await click('.mode[data-mode="darkroom"]'); await W(1200); await snap('darkroom'); break;
+    case 'darkroom': await click('#btn-roll'); await W(900); if (await page.locator('#viewer.on').count()) { await click('#vw-library'); } await W(1200); await snap('darkroom'); break;
     case 'allphotos': await click('#screen-darkroom [data-tab="all"]'); await W(1200); await snap('all-photos'); break;
     case 'import': { const [fc] = await Promise.all([page.waitForEvent('filechooser'), click('.chooser.on [data-c="device"], .screen.on [data-a="import"]')]); await fc.setFiles([path.join(HERE, 'samples', 'landscape.jpg'), path.join(HERE, 'samples', 'people.jpg'), path.join(HERE, 'samples', 'lake.jpg')]); await W(5000); await snap('imported'); break; }
     case 'choose3': for (let i = 0; i < 3; i++) await click(`.chooser.on [data-id]:nth-child(${i + 1})`); await W(300); await snap('chooser'); await click('.chooser.on [data-c="add"]'); await W(2500); await snap('chosen'); break;

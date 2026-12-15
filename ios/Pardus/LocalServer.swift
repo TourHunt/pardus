@@ -1,5 +1,6 @@
 import Foundation
 import Network
+import UIKit
 
 /// Serves the bundled web app (the film engine and UI) to the app's WKWebView on the loopback interface only.
 /// Why a server and not file:// or a custom scheme: the page uses ES modules and getUserMedia, which need a
@@ -14,6 +15,7 @@ final class LocalServer {
     var baseURL: URL { URL(string: "http://127.0.0.1:\(port)/")! }
 
     private var listener: NWListener?
+    private var observing = false
     private let queue = DispatchQueue(label: "pardus.server")
 
     // The newest camera frame for the film renderer (GET /native/frame.jpg), kept in memory only.
@@ -29,9 +31,32 @@ final class LocalServer {
         frameLock.unlock()
     }
 
+    /// iOS tears down listening sockets of apps that were suspended; without a restart every request from the
+    /// already-loaded page ("Load failed") would fail. Called on foreground and whenever the listener fails.
+    func ensureRunning() {
+        // listener is only ever replaced on main
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            if let l = self.listener, case .ready = l.state { return }
+            self.listener?.cancel(); self.listener = nil
+            self.start(ready: {})
+        }
+    }
+
+    /// Reads a file published with `publish` (the bridge's fallback when the page can't fetch it).
+    func readPublished(_ path: String) -> Data? {
+        let prefix = "/native/capture/"
+        guard path.hasPrefix(prefix), !path.contains("..") else { return nil }
+        return try? Data(contentsOf: captureDir.appendingPathComponent(String(path.dropFirst(prefix.count))))
+    }
+
     /// Starts listening; `ready` runs on the main queue once the port accepts connections.
     func start(ready: @escaping () -> Void) {
         try? FileManager.default.createDirectory(at: captureDir, withIntermediateDirectories: true)
+        if !observing {
+            observing = true
+            NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in self?.ensureRunning() }
+        }
         guard listener == nil, let nwPort = NWEndpoint.Port(rawValue: port) else { return DispatchQueue.main.async(execute: ready) }
         let params = NWParameters.tcp
         params.requiredInterfaceType = .loopback
@@ -40,10 +65,18 @@ final class LocalServer {
             let l = try NWListener(using: params, on: nwPort)
             l.newConnectionHandler = { [weak self] c in self?.accept(c) }
             var fired = false
-            l.stateUpdateHandler = { state in
+            l.stateUpdateHandler = { [weak self] state in
                 switch state {
-                case .ready, .failed:
+                case .ready:
                     if !fired { fired = true; DispatchQueue.main.async(execute: ready) }
+                case .failed:
+                    if !fired { fired = true; DispatchQueue.main.async(execute: ready) }
+                    // the port went away under us (suspension, network reset): bring it back shortly
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+                        guard let self, self.listener === l else { return }
+                        l.cancel(); self.listener = nil
+                        self.start(ready: {})
+                    }
                 default: break
                 }
             }

@@ -85,13 +85,26 @@ class NativeCamera {
   async snapshot(w = 320) { return this.latest ? createImageBitmap(this.latest, { resizeWidth: w, resizeQuality: 'medium' }) : null; }
   async capture({ flash = 'off', aspect = '4:3', mirror = true, save = false } = {}) {
     const r = await nativeCall({ cmd: 'capture', flash, save, aspect: NATIVE_ASPECT[aspect] || '3:4', mirror });
-    return { blob: await (await fetch(r.url)).blob(), saved: !!r.saved };
+    return { blob: await loadPublished(r.url), saved: !!r.saved };
   }
   async night({ aspect = '4:3', onProgress } = {}) {
     this.onNight = onProgress;
     const r = await nativeCall({ cmd: 'night', frames: 10, aspect: NATIVE_ASPECT[aspect] || '3:4' });
-    return { blob: await (await fetch(r.url)).blob() };
+    return { blob: await loadPublished(r.url) };
   }
+}
+
+// A file the app published on its loopback server. If that server was torn down while the app was in the
+// background, fetch fails ("Load failed"); retry once, then read the bytes through the bridge instead.
+export async function loadPublished(url) {
+  for (let i = 0; i < 2; i++) {
+    try { const r = await fetch(url, { cache: 'no-store' }); if (r.ok) return await r.blob(); } catch {}
+    await sleep(250);
+  }
+  const { data } = await nativeCall({ cmd: 'read', url });
+  const bin = atob(data), a = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
+  return new Blob([a], { type: 'image/jpeg' });
 }
 
 // ------------------------------------------------------------------------------------------------ web

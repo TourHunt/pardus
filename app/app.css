@@ -97,7 +97,7 @@ input[type="range"]::-moz-range-thumb { width: 26px; height: 26px; border: 0; bo
 
 /* ------------------------------------------------------------------ camera */
 .cam { position: fixed; inset: 0; background: #000; overflow: hidden; }
-/* the top row flanks the Dynamic Island: its buttons sit level with it, left and right of it */
+/* the top row sits just below the Dynamic Island, clear of the screen's rounded top corners */
 .topbar { position: absolute; left: calc(var(--sl) + 24px); right: calc(var(--sr) + 24px); top: var(--row-top, 8px); height: 36px; display: flex; justify-content: space-between; z-index: 5; pointer-events: none; }
 .tb-group { display: flex; gap: 10px; pointer-events: auto; }
 .tb { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; color: var(--ink); background: rgba(255, 255, 255, .08); transition: transform .14s var(--ease), background-color .2s, color .2s; position: relative; }
@@ -105,6 +105,19 @@ input[type="range"]::-moz-range-thumb { width: 26px; height: 26px; border: 0; bo
 .tb .i { width: 21px; height: 21px; }
 .tb:active { transform: scale(.9); }
 .tb[aria-pressed="true"], .tb[aria-expanded="true"] { background: var(--amber); color: var(--amber-ink); }
+/* aspect, Camera app style: one glass capsule in the middle of the top row; a tap steps 4:3 → 16:9 → 1:1 */
+.aspect-btn { position: absolute; left: 50%; top: 0; height: 36px; min-width: 56px; padding: 0 14px; margin-left: -28px; border-radius: 18px; background: rgba(255, 255, 255, .08); color: var(--ink); font-size: 14px; font-weight: 600; letter-spacing: .01em; pointer-events: auto; transition: transform .14s var(--ease), opacity .2s, background-color .2s; }
+.aspect-btn::before { content: ''; position: absolute; inset: -4px; }
+.aspect-btn:active { transform: scale(.92); background: rgba(255, 255, 255, .16); }
+.aspect-btn.changed { animation: aspect-pop .32s var(--ease); }
+@keyframes aspect-pop { 40% { color: var(--amber); transform: scale(1.08); } }
+.cam[data-mode="film"] .aspect-btn { opacity: 0; pointer-events: none; }
+/* exposure button shows the value itself once it is not zero */
+.tb .ev-val { display: none; font-size: 12px; font-weight: 700; letter-spacing: -.01em; }
+.tb.has-ev { color: var(--amber); }
+.tb.has-ev .i { display: none; }
+.tb.has-ev .ev-val { display: block; }
+.tb.has-ev[aria-expanded="true"] { color: var(--amber-ink); }
 .tb.auto::after { content: 'A'; position: absolute; right: 3px; bottom: 2px; font: 700 9px/1 var(--sans); }
 
 .viewfinder { position: absolute; left: var(--vf-left, 0); top: var(--vf-top, 60px); width: var(--vf-w, 100%); height: var(--vf-h, 70%); background: #0b0b0b; overflow: hidden; transform-origin: 50% 0; transition: transform .45s var(--sheet), border-radius .45s var(--sheet), width .32s var(--ease), height .32s var(--ease), left .32s var(--ease), top .32s var(--ease); touch-action: none; }
@@ -154,7 +167,12 @@ input[type="range"]::-moz-range-thumb { width: 26px; height: 26px; border: 0; bo
 .gate-msg h2 { font: 600 20px/1.2 var(--display); letter-spacing: -.02em; }
 .gate-msg p { color: var(--ink2); font-size: 15px; max-width: 290px; margin-bottom: 10px; }
 
-.panel { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 calc(var(--sr) + 30px) calc(var(--sb) + 8px) calc(var(--sl) + 30px); transition: background-color .3s; display: grid; grid-template-rows: 44px 38px 92px; align-items: center; }
+.panel { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 calc(var(--sr) + 30px) calc(var(--sb) + 8px + var(--panel-extra, 0px)) calc(var(--sl) + 30px); transition: background-color .3s; display: grid; grid-template-rows: 38px 92px; align-items: center; }
+.cam[data-mode="film"] .panel { grid-template-rows: 44px 38px 92px; }
+.cam:not([data-mode="film"]) .ctl-row { position: absolute; left: calc(var(--sl) + 30px); right: calc(var(--sr) + 30px); bottom: calc(var(--sb) + 8px + var(--panel-extra, 0px) + 92px); height: 38px; pointer-events: none; }
+.cam:not([data-mode="film"]) .ctl-row .dial { pointer-events: auto; height: 38px; }
+.modes { transition: opacity .2s; }
+.cam.ev-open:not([data-mode="film"]) .modes { opacity: 0; pointer-events: none; }
 .ctl-row { display: flex; justify-content: center; align-items: center; position: relative; height: 44px; }
 .film-pill { height: 36px; padding: 0 12px 0 15px; border-radius: 18px; display: flex; align-items: center; gap: 7px; background: rgba(255, 255, 255, .1); font-size: 15px; max-width: 100%; transition: transform .14s var(--ease), background-color .2s, opacity .2s; }
 .film-pill b { font-weight: 600; white-space: nowrap; }
@@ -166,7 +184,7 @@ input[type="range"]::-moz-range-thumb { width: 26px; height: 26px; border: 0; bo
 .cam.ev-open .film-pill { opacity: 0; pointer-events: none; }
 .dial { position: absolute; inset: 0 -30px; height: 44px; touch-action: none; cursor: ew-resize; -webkit-mask: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent); mask: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent); }
 .dial canvas { width: 100%; height: 100%; display: block; }
-.dial::after { content: ''; position: absolute; left: 50%; bottom: 4px; width: 2px; height: 18px; margin-left: -1px; border-radius: 1px; background: var(--amber); }
+.dial::after { content: ''; position: absolute; left: 50%; bottom: 3px; width: 2px; height: 20px; margin-left: -1px; border-radius: 1px; background: var(--amber); }
 
 .modes { height: 38px; overflow: hidden; position: relative; touch-action: pan-y; -webkit-mask: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent); mask: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent); margin: 0 -30px; }
 .modes-track { position: absolute; left: 0; top: 0; height: 38px; display: flex; gap: 6px; transition: transform .38s var(--ease); white-space: nowrap; }
@@ -208,13 +226,6 @@ html.native-cam .cam[data-mode="photo"] #vf { visibility: hidden; }
 html.native-cam .cam.cam-off .viewfinder { background: #0b0b0b; }
 .cam[data-mode="film"] .viewfinder { background: #0b0b0b; }
 
-/* aspect ratio, Camera app style: three plain choices under the picture (photo mode) */
-.aspect { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; gap: 2px; padding: 3px; border-radius: 18px; background: rgba(255, 255, 255, .08); transition: opacity .2s; }
-.aspect button { height: 30px; min-width: 50px; padding: 0 10px; border-radius: 15px; font-size: 13px; font-weight: 600; color: var(--ink2); font-variant-numeric: tabular-nums; transition: color .2s, background-color .2s, transform .14s var(--ease); position: relative; }
-.aspect button::before { content: ''; position: absolute; inset: -7px -1px; }
-.aspect button[aria-pressed="true"] { background: rgba(255, 255, 255, .16); color: var(--amber); }
-.aspect button:active { transform: scale(.94); }
-.cam[data-mode="film"] .aspect, .cam.ev-open .aspect { opacity: 0; pointer-events: none; }
 /* 16:9 runs the picture down behind the controls, which then sit on a soft shade */
 .cam.tall .panel { background: linear-gradient(to bottom, rgba(0, 0, 0, .3), rgba(0, 0, 0, .62) 30%, rgba(0, 0, 0, .8)); }
 .cam.tall .vf-bottom { bottom: calc(var(--overlap, 0px) + 12px); }
@@ -316,8 +327,10 @@ button.cell:active { background: var(--s4); }
 /* ------------------------------------------------------------------ viewer */
 .viewer { position: fixed; inset: 0; z-index: 30; background: #000; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr); opacity: 0; pointer-events: none; transition: opacity .28s var(--ease); }
 .viewer.on { opacity: 1; pointer-events: auto; }
-.vw-bar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: calc(var(--st) + 2px) calc(var(--sr) + 10px) 6px calc(var(--sl) + 10px); }
+.vw-bar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: calc(var(--st) + 2px) calc(var(--sr) + 12px) 6px calc(var(--sl) + 12px); }
 .vw-bar > :last-child { justify-self: end; }
+.vw-right { display: flex; align-items: center; gap: 2px; }
+.vw-bar .back { justify-self: start; }
 .vw-title { text-align: center; display: grid; }
 .vw-title b { font-size: 15px; font-weight: 600; }
 .vw-title span { font-size: 12px; color: var(--ink2); font-variant-numeric: tabular-nums; }
@@ -327,7 +340,7 @@ button.cell:active { background: var(--s4); }
 .vw-dev { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); display: grid; gap: 8px; justify-items: center; font-size: 13px; color: var(--ink2); width: 150px; }
 .vw-dev i { display: block; width: 100%; height: 2px; border-radius: 1px; background: rgba(255, 255, 255, .15); overflow: hidden; }
 .vw-dev b { display: block; height: 100%; background: var(--amber); width: 0; transition: width .15s linear; }
-.vw-tools { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 10px calc(var(--sr) + 14px) calc(var(--sb) + 10px) calc(var(--sl) + 14px); }
+.vw-tools { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 12px calc(var(--sr) + 16px) calc(var(--sb) + 12px) calc(var(--sl) + 16px); }
 .vw-tools > :last-child { justify-self: end; }
 .vw-save { height: 40px; padding: 0 18px; border-radius: 20px; background: rgba(255, 255, 255, .12); font-size: 15px; font-weight: 600; transition: transform .14s var(--ease), background-color .2s; }
 .vw-save:active { transform: scale(.96); background: rgba(255, 255, 255, .2); }
@@ -426,7 +439,13 @@ button.cell:active { background: var(--s4); }
 /* ------------------------------------------------------------------ darkroom: editor */
 .editor { position: fixed; inset: 0; z-index: 40; background: #000; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr); opacity: 0; pointer-events: none; transition: opacity .25s var(--ease); }
 .editor.on { opacity: 1; pointer-events: auto; }
-.ed-bar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: calc(var(--st) + 2px) calc(var(--sr) + 8px) 4px calc(var(--sl) + 8px); }
+/* tap the photo: the bars step aside and the photo takes the screen; tap again and they come back */
+.ed-bar, .ed-panel { transition: opacity .25s var(--ease), transform .3s var(--ease); }
+.editor.peek { grid-template-rows: 0 minmax(0, 1fr) 0; }
+.editor.peek .ed-bar { opacity: 0; transform: translateY(-12px); pointer-events: none; overflow: hidden; }
+.editor.peek .ed-panel { opacity: 0; transform: translateY(24px); pointer-events: none; overflow: hidden; }
+.editor.peek .ed-stage { padding: calc(var(--st) + 4px) 0 calc(var(--sb) + 4px); }
+.ed-bar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: calc(var(--st) + 2px) calc(var(--sr) + 16px) 4px calc(var(--sl) + 12px); }
 .ed-bar > :first-child { justify-self: start; }
 .ed-bar > :last-child { justify-self: end; display: flex; align-items: center; }
 .ed-panel, .ed-body, .ed-stage { min-width: 0; }
@@ -467,11 +486,13 @@ button.cell:active { background: var(--s4); }
 .film-line span { font-size: 13px; color: var(--ink2); }
 .lr output { font-size: 13px; color: var(--ink2); font-variant-numeric: tabular-nums; text-align: right; min-width: 3em; }
 .lr.changed label, .lr.changed output { color: var(--ink); }
-.lr .track { grid-column: 1 / -1; position: relative; height: 28px; touch-action: none; cursor: ew-resize; }
+.lr .track { grid-column: 1 / -1; position: relative; height: 28px; touch-action: pan-y; cursor: ew-resize; }
 .lr .track::before { content: ''; position: absolute; left: 0; right: 0; top: 13px; height: 2px; border-radius: 1px; background: var(--track, rgba(255, 255, 255, .16)); }
 .lr .fill { position: absolute; top: 13px; height: 2px; background: var(--ink); border-radius: 1px; }
 .lr .zero { position: absolute; top: 9px; width: 1px; height: 10px; background: rgba(255, 255, 255, .35); }
 .lr .knob { position: absolute; top: 4px; width: 20px; height: 20px; margin-left: -10px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .4); transition: transform .12s var(--ease); }
+.lr.dragging output { color: var(--amber); }
+.lr.dragging .knob { transform: scale(1.18); }
 .lr .track:active .knob { transform: scale(1.15); }
 .lr-head { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--ink3); padding: 12px 0 2px; }
 .lr-head:first-child { padding-top: 2px; }
@@ -562,3 +583,14 @@ button.cell:active { background: var(--s4); }
 .grade { display: grid; justify-items: center; gap: 8px; padding: 6px 0 4px; }
 .grade .wheel { width: min(56vw, 196px); aspect-ratio: 1; touch-action: none; border-radius: 50%; }
 .grade-read { font-size: 12px; color: var(--ink3); min-height: 16px; }
+
+/* Continuous corners, as on iOS: rounded rectangles take a superellipse corner (icons/squircle.svg, nine-sliced) in
+   place of a circular arc. The mask's corner runs over about 1.53 × the radius, the length of Apple's curve.
+   Circles and capsules keep plain arcs: a capsule's ends are true half circles on iOS too. */
+@supports (-webkit-mask-box-image: none) {
+  .cells, .film, .cover, .pill-btn, .st-cover, .st-add, .st-add-tile, .st-ph, .st-font { -webkit-mask-box-image: url(icons/squircle.svg) 32 / 18px stretch; }
+  .btn-primary, .btn-secondary, .alert, .as-group, .look-card, .studio-card, .device-row, .cam.lifted .viewfinder { -webkit-mask-box-image: url(icons/squircle.svg) 32 / 21px stretch; }
+  .thumb, .film-info, .curve-box, .studio-card .sw, .device-row .sw, .st-acts button, .st-hbtn { -webkit-mask-box-image: url(icons/squircle.svg) 32 / 15px stretch; }
+  .sky-card { -webkit-mask-box-image: url(icons/squircle.svg) 32 / 24px stretch; }
+  .look-card canvas, .look-card .sw, .strip canvas, .strip .none, .hist, .film canvas { -webkit-mask-box-image: url(icons/squircle.svg) 32 / 12px stretch; }
+}

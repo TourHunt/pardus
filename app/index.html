@@ -82,8 +82,9 @@
       <button class="tb" id="btn-flash" aria-label="Flash off" aria-pressed="false"><svg class="i"><use href="#i-flash-off"/></svg></button>
       <button class="tb" id="btn-nightmode" aria-label="Night mode" aria-pressed="false"><svg class="i"><use href="#i-moon"/></svg></button>
     </div>
+    <button class="aspect-btn num" id="btn-aspect" aria-label="Aspect ratio 4:3">4:3</button>
     <div class="tb-group">
-      <button class="tb" id="btn-ev" aria-label="Exposure" aria-expanded="false"><svg class="i"><use href="#i-ev"/></svg></button>
+      <button class="tb" id="btn-ev" aria-label="Exposure" aria-expanded="false"><svg class="i"><use href="#i-ev"/></svg><span class="ev-val num" id="ev-val"></span></button>
       <button class="tb" id="btn-settings" aria-haspopup="dialog" aria-label="Settings"><svg class="i"><use href="#i-sliders"/></svg></button>
     </div>
   </div>
@@ -93,7 +94,7 @@
     <canvas id="vf" aria-label="Viewfinder"></canvas>
     <div class="grid-lines" id="grid-lines" aria-hidden="true" hidden><i></i><i></i><i></i><i></i></div>
     <div class="level" id="level" aria-hidden="true" hidden><i class="l"></i><i class="m"></i><i class="r"></i></div>
-    <div class="focus" id="focus" aria-hidden="true"><i class="box"></i><i class="sun"><svg class="i"><use href="#i-sun"/></svg></i></div>
+    <div class="focus" id="focus" aria-hidden="true"><i class="box"></i><i class="sun"><svg class="i"><use href="#i-sun"/></svg><b class="ev-num num" id="focus-ev"></b></i></div>
     <div class="vf-top">
       <div class="badge" id="lock-badge" hidden>AE/AF Lock</div>
       <div class="badge" id="night-badge" hidden><svg class="i"><use href="#i-moon"/></svg><span>Night</span></div>
@@ -117,14 +118,10 @@
 
   <div class="panel">
     <div class="ctl-row">
-      <div class="aspect" id="aspect" role="group" aria-label="Aspect ratio">
-        <button data-aspect="1:1" aria-pressed="false">1:1</button><button data-aspect="4:3" aria-pressed="true">4:3</button><button data-aspect="16:9" aria-pressed="false">16:9</button>
-      </div>
       <button class="film-pill" id="btn-film" aria-haspopup="dialog"><b id="pill-stock">Kodachrome 40</b><span id="pill-format">Super 8</span><svg class="i"><use href="#i-chev-down"/></svg></button>
       <div class="dial" id="dial" role="slider" aria-label="Exposure" aria-valuemin="-3" aria-valuemax="3" aria-valuenow="0" tabindex="0" hidden><canvas></canvas></div>
     </div>
     <nav class="modes" id="modes" aria-label="Camera modes"><div class="modes-track" id="modes-track">
-      <button class="mode" data-mode="darkroom">Darkroom</button>
       <button class="mode" data-mode="photo">Photo</button>
       <button class="mode" data-mode="film">Film</button>
       <button class="mode" data-mode="sky">Night sky</button>
@@ -143,7 +140,7 @@
   <button class="grab" aria-label="Expand"></button>
   <header>
     <h2 id="film-title">Film</h2>
-    <div class="seg small" id="film-src" role="group" aria-label="Preview"><button data-src="example" aria-pressed="true">Example</button><button data-src="live" aria-pressed="false">Your view</button></div>
+    <span></span>
     <button class="done" data-close>Done</button>
   </header>
   <div class="body" id="film-list"></div>
@@ -158,9 +155,9 @@
 <!-- ============================================================ viewer ============================================================ -->
 <section class="viewer" id="viewer" role="dialog" aria-modal="true" aria-labelledby="vw-title">
   <header class="vw-bar">
-    <button class="round ghost" id="vw-close" aria-label="Close"><svg class="i"><use href="#i-close"/></svg></button>
+    <button class="text-btn back" id="vw-library"><svg class="i"><use href="#i-chev-left"/></svg>Darkroom</button>
     <div class="vw-title"><b id="vw-title">Photo</b><span id="vw-sub"></span></div>
-    <button class="text-btn" id="vw-edit">Edit</button>
+    <div class="vw-right"><button class="text-btn" id="vw-edit">Edit</button><button class="round ghost" id="vw-close" aria-label="Back to camera"><svg class="i"><use href="#i-close"/></svg></button></div>
   </header>
   <div class="vw-stage" id="vw-stage">
     <img id="vw-img" alt="" draggable="false">

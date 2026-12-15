@@ -7,7 +7,7 @@ const SHELL = [
   'engine/model.js', 'engine/gl.js', 'engine/spectral.js', 'engine/stocks.js', 'engine/develop.js',
   'brand/mark.js', 'brand/intro.js', 'brand/panther.js', 'brand/latent.js',
   'fonts/jost-latin.woff2', 'samples/sample.jpg',
-  'icons/pardus.svg', 'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png',
+  'icons/pardus.svg', 'icons/squircle.svg', 'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
 self.addEventListener('install', e => { e.waitUntil(caches.open('pardus-' + VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => {

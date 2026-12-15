@@ -8,6 +8,7 @@
 import { photos, posts, blobURL } from './store.js';
 import { thumbBlob, toBlob } from './film.js';
 import { needsRender, finalBlob } from './pipeline.js';
+import { loadPublished } from './camera.js';
 import { native, nativeCall, haptic, toast, actionSheet, saveToPhotos, fileName, esc, sleep, when, sheetGestures, edgeSwipe } from './ui.js';
 
 const ic = (id, cls = 'i') => `<svg class="${cls}" aria-hidden="true"><use href="#${id}"/></svg>`;
@@ -967,7 +968,7 @@ export class Studio {
       if (native) {
         const r = await nativeCall({ cmd: 'pick', limit: 0 });
         const items = r?.items || [];
-        for (let i = 0; i < items.length; i++) { toast(`Importing ${i + 1} of ${items.length}`, 4000); try { await addBlob(await (await fetch(items[i].url)).blob(), items[i].name); } catch { /* skip */ } }
+        for (let i = 0; i < items.length; i++) { toast(`Importing ${i + 1} of ${items.length}`, 4000); try { await addBlob(await loadPublished(items[i].url), items[i].name); } catch { /* skip */ } }
       } else {
         const files = await new Promise(res => {
           const f = this.file; f.value = '';

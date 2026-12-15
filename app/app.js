@@ -9,7 +9,7 @@ import { launch } from './brand/intro.js';
 import { drawLatent } from './brand/latent.js';
 import { renderRecord, needsRender } from './pipeline.js';
 import { Darkroom } from './darkroom.js';
-import { createCamera, ASPECTS } from './camera.js';
+import { createCamera, ASPECTS, loadPublished } from './camera.js';
 import { $, native, nativeCall, sleep, frame, haptic, toast, actionSheet, saveToPhotos, share, fileName, when, sheetGestures, edgeSwipe, esc } from './ui.js';
 
 // ---------------------------------------------------------------- state
@@ -88,17 +88,24 @@ const L = { left: 0, top: 0, w: 0, h: 0 };
 function layout() {
   const W = innerWidth, H = innerHeight, { top, bottom } = insets(), root = document.documentElement.style;
   // the island sits in the top inset; controls flank it at its height, the picture starts below it
-  const rowTop = top >= 44 ? Math.round(top / 2 - 18) : 8;
-  const stageTop = Math.max(top, rowTop + 36) + 8;
-  const panelH = 174 + bottom + 8;
-  const avail = H - stageTop - panelH - 6;
+  // the top row sits just under the island (not beside it, where it crowds the screen's rounded corners)
+  const rowTop = Math.round(top >= 44 ? top - 2 : Math.max(top, 8) + 4);
+  const stageTop = rowTop + 36 + 12;
+  // The mode names sit right under a full-width 4:3 picture and the shutter row under them, wherever that
+  // leaves them; spare height goes below the shutter (as in the Camera app), never into a gap above the names.
+  // Film adds its stock row above the names, so the shutter never moves when you change mode.
+  const base = 130 + bottom + 8;
+  const modesTop = Math.round(Math.min(H - base, stageTop + W * 4 / 3 + 10));
+  root.setProperty('--panel-extra', Math.max(0, H - base - modesTop) + 'px');
+  const panelH = H - modesTop + (state.mode === 'film' ? 44 : 0);
+  const avail = H - stageTop - panelH - 10;
   const fit = ar => { let w = W, h = W / ar; if (h > avail) { h = avail; w = h * ar; } return [Math.round(w), Math.round(h)]; };
   let w, h, y, tall = false;
   if (state.mode === 'film') {
     const p = FORMATS[formatOf(film())].proj; [w, h] = fit(Math.min(p[0], p[1]) / Math.max(p[0], p[1]));
     y = stageTop + Math.max(0, avail - h) * 0.45;
   } else {
-    const [bw, bh] = fit(3 / 4), by = stageTop + Math.max(0, avail - bh) * 0.45;
+    const [bw, bh] = fit(3 / 4), by = stageTop + Math.max(0, avail - bh) * 0.5;
     if (state.aspect === '1:1') { w = bw; h = bw; y = by + (bh - bw) / 2; }
     else if (state.aspect === '16:9') { w = W; h = Math.min(H - stageTop, Math.round(W * 16 / 9)); y = stageTop; tall = y + h > H - panelH + 20; }
     else { w = bw; h = bh; y = by; }
@@ -148,10 +155,9 @@ function refresh() {
   cam.classList.toggle('night', state.night);
   $('btn-nightmode').setAttribute('aria-pressed', String(state.night));
   $('night-badge').hidden = !state.night;
-  const evOn = Math.abs(state.ev) > 0.01;
-  $('ev-badge').hidden = !evOn || cam.classList.contains('ev-open'); $('ev-badge-v').textContent = evText(state.ev);
+  showEV();
   $('grid-lines').hidden = !state.grid;
-  document.querySelectorAll('#aspect button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.aspect === state.aspect)));
+  $('btn-aspect').textContent = state.aspect; $('btn-aspect').setAttribute('aria-label', 'Aspect ratio ' + state.aspect);
   $('shutter').setAttribute('aria-label', state.night ? 'Take night photo' : state.mode === 'film' ? 'Take photo on film' : 'Take photo');
   document.querySelectorAll('#film-list .film').forEach(el => el.setAttribute('aria-checked', String(el.dataset.id === state.stock)));
   refreshFlash(); setModeUI(state.mode); setLevel(state.level);
@@ -193,8 +199,15 @@ function setEV(v, { quiet = false } = {}) {
   v = Math.round(clamp(v, -3, 3) * 30) / 30;
   if (v === state.ev) return;
   state.ev = v; syncCamera();
-  $('ev-badge').hidden = Math.abs(v) < 0.01 || cam.classList.contains('ev-open'); $('ev-badge-v').textContent = evText(v);
+  showEV();
   if (!quiet) hint(`Exposure ${evText(v)}`, 1500);
+}
+// the value is always on screen once it is not zero: in the exposure button, and next to the focus sun while dragging
+function showEV() {
+  const v = state.ev, on = Math.abs(v) >= 0.01, b = $('btn-ev');
+  b.classList.toggle('has-ev', on); $('ev-val').textContent = on ? evText(v) : '';
+  b.setAttribute('aria-label', on ? `Exposure ${evText(v)}` : 'Exposure');
+  $('ev-badge').hidden = true; $('focus-ev').textContent = evText(v);
 }
 function drawDial() {
   const w = dial.clientWidth, h = dial.clientHeight; if (!w) return;
@@ -234,10 +247,14 @@ dial.addEventListener('keydown', e => {
 $('ev-badge').addEventListener('click', () => setEvOpen(true));
 
 // ---------------------------------------------------------------- aspect ratio
-document.querySelectorAll('#aspect button').forEach(b => b.addEventListener('click', () => {
-  if (state.aspect === b.dataset.aspect) return;
-  state.aspect = b.dataset.aspect; save(); haptic('select'); refresh(); layout();
-}));
+// one tap steps through the three, like the Camera app's capsule; the picture reshapes in place
+const ASPECT_ORDER = ['4:3', '16:9', '1:1'];
+$('btn-aspect').addEventListener('click', () => {
+  const b = $('btn-aspect');
+  state.aspect = ASPECT_ORDER[(ASPECT_ORDER.indexOf(state.aspect) + 1) % ASPECT_ORDER.length];
+  save(); haptic('select'); refresh(); layout();
+  b.classList.remove('changed'); void b.offsetWidth; b.classList.add('changed');
+});
 
 // ---------------------------------------------------------------- zoom: lens chips, pinch, and the wheel
 const zfmt = z => (z < 1 ? '.' + Math.round(z * 10) : String(Math.round(z * 10) / 10));
@@ -377,6 +394,8 @@ function focusAt(cx, cy, lock = false) {
     g = null;
   };
   vfbox.addEventListener('pointerup', end); vfbox.addEventListener('pointercancel', end);
+  // Safari's own pinch (page zoom) would cancel ours: it is the camera's gesture here
+  for (const t of ['gesturestart', 'gesturechange']) vfbox.addEventListener(t, e => e.preventDefault(), { passive: false });
 })();
 
 // ---------------------------------------------------------------- level
@@ -405,7 +424,7 @@ function onMotion(e) {
 }
 
 // ---------------------------------------------------------------- modes
-const MODES = ['darkroom', 'photo', 'film', 'sky'];
+const MODES = ['photo', 'film', 'sky'];
 let shownMode = state.mode;
 function setModeUI(m) {
   shownMode = m;
@@ -419,7 +438,6 @@ function placeModes() {
 function goMode(m) {
   if (m === shownMode && (m === 'photo' || m === 'film')) return;
   haptic('select');
-  if (m === 'darkroom') { setModeUI('darkroom'); openScreen('darkroom'); return; }
   if (m === 'sky') { setModeUI('sky'); openScreen('sky'); return; }
   closeScreens();
   state.mode = m; save(); setEvOpen(false); hideFocus(); refresh(); layout(); syncCamera(); placePreview();
@@ -581,7 +599,10 @@ async function showThumb(req, key, make, revoke = false) {
   roll.insertBefore(im, roll.querySelector('.ring')); roll.classList.add('has');
   if (old) setTimeout(() => { old.remove(); if (oldURL) URL.revokeObjectURL(oldURL); }, 320);
 }
-roll.addEventListener('click', async () => { const list = await photos.camera(); if (list.length) openViewer(list, 0); else toast('Photos you take appear here'); });
+// Your photos: the last shot full screen, with the Darkroom (every photo, projects, Studio) one tap behind it.
+// With nothing shot yet, straight to the Darkroom, where photos already on the iPhone can be added.
+roll.addEventListener('click', async () => { const list = await photos.camera(); if (list.length) openViewer(list, 0); else openScreen('darkroom'); });
+$('vw-library').addEventListener('click', () => { openScreen('darkroom'); setTimeout(closeViewer, 60); });
 
 // ---------------------------------------------------------------- viewer
 const V = { list: [], i: 0, on: false };
@@ -813,7 +834,7 @@ document.querySelectorAll('.sky-go').forEach(b => b.addEventListener('click', as
   stopCamera();
   try {
     const r = await nativeCall({ cmd: b.dataset.sky });
-    if (r?.url) { const blob = await (await fetch(r.url)).blob(); const id = await photos.add({ source: 'import', name: b.dataset.sky === 'moon' ? 'Moon' : 'Stars', original: blob, edit: { film: null, adjust: null }, thumb: await thumbBlob(await createImageBitmap(blob)) }); closeScreens(); openScreen('darkroom'); darkroom.openEditor(id); }
+    if (r?.url) { const blob = await loadPublished(r.url); const id = await photos.add({ source: 'import', name: b.dataset.sky === 'moon' ? 'Moon' : 'Stars', original: blob, edit: { film: null, adjust: null }, thumb: await thumbBlob(await createImageBitmap(blob)) }); closeScreens(); openScreen('darkroom'); darkroom.openEditor(id); }
   } catch (e) { toast(String(e?.message || e)); }
 }));
 

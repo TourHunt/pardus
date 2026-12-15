@@ -51,7 +51,7 @@ await page.click('#btn-roll'); await page.waitForTimeout(1500);
 const title = await page.textContent('#vw-title');
 await page.click('#vw-close'); await page.waitForTimeout(400);
 // darkroom: add from iPhone goes through the native picker
-await page.click('.mode[data-mode="darkroom"]'); await page.waitForTimeout(900);
+await page.click('#btn-roll'); await page.waitForTimeout(900); if (await page.locator('#viewer.on').count()) await page.click('#vw-library'); await page.waitForTimeout(900);
 await page.click('#screen-darkroom [data-tab="all"]'); await page.waitForTimeout(700);
 const before = await page.$$eval('#screen-darkroom [data-photo]', x => x.length);
 await page.click('#screen-darkroom [data-a="select"]').catch(() => {}); await page.click('#screen-darkroom [data-a="select"]').catch(() => {});

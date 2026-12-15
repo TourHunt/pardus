@@ -12,6 +12,14 @@ struct WebContainer: UIViewRepresentable {
         cfg.allowsInlineMediaPlayback = true
         cfg.mediaTypesRequiringUserActionForPlayback = []
         cfg.userContentController.addScriptMessageHandler(bridge, contentWorld: .page, name: "pardus")
+        // In the app a two-finger pinch zooms the camera, and the web view's own page zoom would swallow it
+        // (the page never sees the second finger). The app's text follows the system size settings instead.
+        let noZoom = """
+        (function(){var m=document.querySelector('meta[name=viewport]');
+        if(m)m.setAttribute('content','width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover');})();
+        """
+        cfg.userContentController.addUserScript(WKUserScript(source: noZoom, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+        cfg.ignoresViewportScaleLimits = false
 
         let wv = PardusWebView(frame: .zero, configuration: cfg)
         wv.isOpaque = false
@@ -22,6 +30,9 @@ struct WebContainer: UIViewRepresentable {
         wv.scrollView.isScrollEnabled = false
         wv.scrollView.bounces = false
         wv.allowsBackForwardNavigationGestures = false
+        wv.scrollView.minimumZoomScale = 1
+        wv.scrollView.maximumZoomScale = 1
+        wv.scrollView.pinchGestureRecognizer?.isEnabled = false
         wv.uiDelegate = bridge
         wv.navigationDelegate = bridge
         bridge.webView = wv
@@ -60,7 +71,11 @@ final class PardusWebView: WKWebView {
     private var sent: UIEdgeInsets?
 
     override func didMoveToWindow() { super.didMoveToWindow(); pushInsets(force: true) }
-    override func layoutSubviews() { super.layoutSubviews(); pushInsets() }
+    override func layoutSubviews() {
+        super.layoutSubviews(); pushInsets()
+        // WebKit re-arms its pinch recogniser after loads; keep it off so pinches reach the page
+        if scrollView.pinchGestureRecognizer?.isEnabled == true { scrollView.pinchGestureRecognizer?.isEnabled = false }
+    }
 
     func pushInsets(force: Bool = false) {
         guard let w = window else { return }

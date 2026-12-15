@@ -384,10 +384,14 @@ void main(){
     q = mix(q, qc * .8, max(uVig.w, 0.));
     float pn = mix(2., 7., max(-uVig.w, 0.));
     float d = pow(pow(abs(q.x), pn) + pow(abs(q.y), pn), 1./pn);
-    float r0 = mix(.25, 1.25, uVig.y), fw = mix(.08, 1.3, uVig.z);
-    float t = smoothstep(r0 - fw*.5, r0 + fw*.5, d);
+    // the falloff starts at the midpoint and eases in (no visible edge even at low feather); amount is eased too,
+    // so the first part of the slider makes fine changes and the far end reaches about 1.8 stops at the corners
+    float r0 = mix(.2, 1.2, uVig.y), fw = mix(.18, 1.5, uVig.z);
+    float t = clamp((d - r0 + fw*.35) / fw, 0., 1.);
+    t = t*t*t*(t*(t*6. - 15.) + 10.);
+    float k = sign(uVig.x) * pow(abs(uVig.x), 1.35);
     vec3 lin = dec3(rgb);
-    lin = uVig.x < 0. ? lin * exp2(2.3*uVig.x*t) : mix(lin, vec3(1.), uVig.x*.7*t);
+    lin = k < 0. ? lin * exp2(1.8*k*t) : mix(lin, vec3(1.) * max(1., max(lin.r, max(lin.g, lin.b))), k*.6*t);
     rgb = enc3(lin);
   }
   if (uGrain.x > 0.) {

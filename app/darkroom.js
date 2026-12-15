@@ -5,6 +5,7 @@ import { Developer, HUES, ZONES, DEFAULT_ADJUST, cloneAdjust, isIdentity, curveL
 import { FORMATS, ORDER, LIGHTS, FILM_DEFAULT, stockOf, formatOf, filmLines, developFilm, developSmall, frameRect, cover, toBlob, renderer, mixFilm } from './film.js';
 import { photos, projects, blobURL } from './store.js';
 import { finalBlob, thumbFor } from './pipeline.js';
+import { loadPublished } from './camera.js';
 import { $, native, nativeCall, nativeInfo, sleep, frame, haptic, toast, actionSheet, askText, saveToPhotos, fileName, esc, edgeSwipe } from './ui.js';
 
 const ic = (id, cls = 'i') => `<svg class="${cls}" aria-hidden="true"><use href="#${id}"/></svg>`;
@@ -37,7 +38,9 @@ function pickFromDevice() {
     if ((info.camera || 0) < 2) return viaFiles();
     const r = await nativeCall({ cmd: 'pick', limit: 0 });
     const out = [];
-    for (const it of r?.items || []) { try { out.push({ blob: await (await fetch(it.url)).blob(), name: it.name || 'Photo' }); } catch { /* skip */ } }
+    const items = r?.items || [];
+    for (const it of items) { try { out.push({ blob: await loadPublished(it.url), name: it.name || 'Photo' }); } catch { /* counted below */ } }
+    if (out.length < items.length) toast(out.length ? `${items.length - out.length} of ${items.length} photos couldn’t be added` : 'Those photos couldn’t be added. Try again.');
     return out;
   }).catch(e => { toast(String(e?.message || e)); return []; });
 }
@@ -101,7 +104,7 @@ export function choosePhotos({ title = 'Add Photos', exclude = new Set(), action
 export class Darkroom {
   constructor({ el, onBack, onLibraryChange, onStudio }) {
     this.el = el; this.onBack = onBack; this.changed = onLibraryChange || (() => {}); this.onStudio = onStudio || (() => {});
-    this.view = { name: 'library', tab: 'projects' };
+    this.view = { name: 'library', tab: 'all' };   // it opens from your photos, so on Photos
     this.selecting = false; this.sel = new Set();
     edgeSwipe(el, () => this.back());
     this.editor = new Editor(this);
@@ -134,7 +137,7 @@ export class Darkroom {
       </div>
       <div class="scroll" data-scroll>
         <h1 class="large-title">${esc(title)}</h1>
-        ${inProject ? '' : `<div class="dr-segs"><div class="seg" role="group" aria-label="Show"><button data-tab="projects" aria-pressed="${v.tab === 'projects'}">Projects</button><button data-tab="all" aria-pressed="${v.tab === 'all'}">Photos</button></div></div>`}
+        ${inProject ? '' : `<div class="dr-segs"><div class="seg" role="group" aria-label="Show"><button data-tab="all" aria-pressed="${v.tab === 'all'}">Photos</button><button data-tab="projects" aria-pressed="${v.tab === 'projects'}">Projects</button></div></div>`}
         <div data-content></div>
       </div>
       ${this.selecting ? this.toolbar(inProject) : ''}`;
@@ -373,23 +376,67 @@ class Editor {
     this.canvas = el.querySelector('.ed-canvas'); this.orig = el.querySelector('.ed-orig'); this.stage = el.querySelector('.ed-stage');
     this.body = el.querySelector('.ed-body'); this.busyEl = el.querySelector('.ed-busy'); this.cropLayer = el.querySelector('.crop-layer');
     this.dev = null;
-    el.querySelectorAll('[data-tool]').forEach(b => b.addEventListener('click', () => { this.tool = b.dataset.tool; haptic('select'); this.panel(); this.draw(); }));
+    el.querySelectorAll('[data-tool]').forEach(b => b.addEventListener('click', () => { this.tool = b.dataset.tool; if (this.tool === 'crop') this.resetZoom?.(); haptic('select'); this.panel(); this.draw(); }));
     el.querySelector('[data-e="cancel"]').addEventListener('click', () => this.cancel());
     el.querySelector('[data-e="done"]').addEventListener('click', () => this.done());
     el.querySelector('[data-e="undo"]').addEventListener('click', () => this.undo());
     el.querySelector('[data-e="redo"]').addEventListener('click', () => this.redo());
     el.querySelector('[data-e="more"]').addEventListener('click', () => this.more());
-    // press and hold the picture to see the original
-    let holdT = 0;
-    this.stage.addEventListener('pointerdown', e => { if (this.tool === 'crop' || e.target.closest('.crop-box')) return; holdT = setTimeout(() => this.before(true), 180); });
-    const up = () => { clearTimeout(holdT); this.before(false); };
-    ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => this.stage.addEventListener(t, up));
+    // The picture, Photos-style: tap hides the tools to see it whole (tap again brings them back), double-tap
+    // zooms in where you tapped and a drag then pans, press and hold shows the original.
+    let holdT = 0, tapT = 0, lastTap = 0, p = null;
+    const Zm = { s: 1, x: 0, y: 0 };
+    const zoomTo = (s, cx = 0, cy = 0) => {
+      const cv = this.stage.querySelector('canvas.ed-canvas'); if (!cv) return;
+      const r = cv.getBoundingClientRect();
+      Zm.s = s; Zm.x = s > 1 ? (r.left + r.width / 2 - cx) * (s - 1) : 0; Zm.y = s > 1 ? (r.top + r.height / 2 - cy) * (s - 1) : 0;
+      clampPan(); paintZoom(true);
+    };
+    const clampPan = () => {
+      const cv = this.stage.querySelector('canvas.ed-canvas'); if (!cv) return;
+      const mx = cv.clientWidth * (Zm.s - 1) / 2, my = cv.clientHeight * (Zm.s - 1) / 2;
+      Zm.x = Math.max(-mx, Math.min(mx, Zm.x)); Zm.y = Math.max(-my, Math.min(my, Zm.y));
+    };
+    const paintZoom = animate => {
+      const cv = this.stage.querySelector('canvas.ed-canvas'); if (!cv) return;
+      cv.style.transition = animate ? 'transform .32s var(--ease)' : 'none';
+      cv.style.transform = Zm.s > 1 ? `translate(${Zm.x}px, ${Zm.y}px) scale(${Zm.s})` : '';
+    };
+    this.resetZoom = () => { Zm.s = 1; Zm.x = Zm.y = 0; paintZoom(false); };
+    this.stage.addEventListener('pointerdown', e => {
+      if (this.tool === 'crop' || e.target.closest('.crop-box, button')) return;
+      p = { x: e.clientX, y: e.clientY, t: performance.now(), zx: Zm.x, zy: Zm.y, moved: false };
+      holdT = setTimeout(() => { if (p && !p.moved) { p.held = true; this.before(true); } }, 220);
+    });
+    this.stage.addEventListener('pointermove', e => {
+      if (!p) return;
+      const dx = e.clientX - p.x, dy = e.clientY - p.y;
+      if (!p.moved && Math.hypot(dx, dy) > 8) { p.moved = true; clearTimeout(holdT); }
+      if (p.moved && Zm.s > 1) { Zm.x = p.zx + dx; Zm.y = p.zy + dy; clampPan(); paintZoom(false); }
+    });
+    const up = e => {
+      clearTimeout(holdT); this.before(false);
+      if (!p) return; const q = p; p = null;
+      if (e.type !== 'pointerup' || q.held || q.moved || performance.now() - q.t > 300) return;
+      const now = performance.now();
+      if (now - lastTap < 300) { clearTimeout(tapT); lastTap = 0; haptic('light'); zoomTo(Zm.s > 1 ? 1 : 2.5, e.clientX, e.clientY); return; }
+      lastTap = now;
+      tapT = setTimeout(() => this.peek(!this.el.classList.contains('peek')), 260);
+    };
+    ['pointerup', 'pointercancel'].forEach(t => this.stage.addEventListener(t, up));
     addEventListener('resize', () => { if (this.on) this.draw(); });
+  }
+
+  /** Tools away: the photo alone on black, as large as it goes. */
+  peek(on) {
+    this.el.classList.toggle('peek', on); haptic('select');
+    setTimeout(() => this.on && this.draw(), 300);
   }
 
   async open(id, { onDone = null, look = null, title = '' } = {}) {
     const rec = await photos.get(id); if (!rec) return;
     this.rec = rec; this.onDone = onDone; this.lookMode = !!look; this.on = true;
+    this.el.classList.remove('peek'); this.resetZoom?.();
     const start = look ? withLook(rec.edit, look) : rec.edit || {};
     this.state = { film: start.film ? { ...start.film } : null, adjust: cloneAdjust(start.adjust || {}) };
     this.hist = [JSON.stringify(this.state)]; this.hi = 0;
@@ -409,7 +456,7 @@ class Editor {
     await this.ensureBase();
     this.panel(); this.draw(); this.busy(false);
   }
-  close() { this.on = false; this.el.classList.remove('on'); this.cropLayer.innerHTML = ''; }
+  close() { this.on = false; this.el.classList.remove('on', 'peek'); this.resetZoom?.(); this.cropLayer.innerHTML = ''; }
   busy(on) { this.busyEl.classList.toggle('on', on); }
 
   // ---------------------------------------------------------------- history
@@ -680,13 +727,20 @@ class Editor {
       const now = performance.now();
       if (now - lastTap < 300) { apply(def, false); this.afterSlider(k); lastTap = 0; return; }
       lastTap = now;
-      d = { x: e.clientX, v: this.get(k), w: track.clientWidth, moved: false }; track.setPointerCapture(e.pointerId);
+      // nothing moves until the finger has clearly gone sideways; a vertical swipe is left to scroll the panel
+      d = { x: e.clientX, y: e.clientY, v: this.get(k), w: track.clientWidth, go: false, id: e.pointerId };
     });
     track.addEventListener('pointermove', e => {
-      if (!d) return; const dx = e.clientX - d.x; if (Math.abs(dx) > 2) d.moved = true;
-      apply(d.v + dx / d.w * (max - min), true);
+      if (!d) return;
+      if (!d.go) {
+        const dx = e.clientX - d.x, dy = e.clientY - d.y;
+        if (Math.abs(dy) > 7 && Math.abs(dy) > Math.abs(dx)) { d = null; return; }
+        if (Math.abs(dx) < 6) return;
+        d.go = true; d.x = e.clientX; el.classList.add('dragging'); try { track.setPointerCapture(d.id); } catch {}
+      }
+      apply(d.v + (e.clientX - d.x) / d.w * (max - min), true);
     });
-    const end = () => { if (!d) return; d = null; this.afterSlider(k); };
+    const end = () => { if (!d) return; const went = d.go; d = null; el.classList.remove('dragging'); if (went) this.afterSlider(k); };
     track.addEventListener('pointerup', end); track.addEventListener('pointercancel', end);
     track.addEventListener('keydown', e => {
       const dir = e.key === 'ArrowRight' || e.key === 'ArrowUp' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? -1 : 0; if (!dir) return;

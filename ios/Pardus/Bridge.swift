@@ -122,6 +122,13 @@ final class Bridge: NSObject, ObservableObject, WKScriptMessageHandlerWithReply,
                 }
                 catch { replyHandler(nil, error.localizedDescription) }
             }
+        case "read":
+            // fallback for the page when fetching a published capture fails: the bytes as base64
+            LocalServer.shared.ensureRunning()
+            guard let path = body["url"] as? String, let data = LocalServer.shared.readPublished(path) else {
+                return replyHandler(nil, "That photo is no longer available.")
+            }
+            replyHandler(["data": data.base64EncodedString()], nil)
         case "night":
             let frames = Int(num(body["frames"]) ?? 10)
             let aspect = body["aspect"] as? String

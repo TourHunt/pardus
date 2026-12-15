@@ -79,12 +79,14 @@ The viewfinder starts below the island row. Its height fits its aspect (3:4 for 
 
 ## Camera
 
-- **Modes:** Darkroom · Photo · Film · Sky. They sit on a swipeable carousel under the control row, and the viewfinder also takes swipes.
+- **Modes:** Photo · Film · Night sky, on a swipeable strip directly under the picture (the viewfinder takes swipes too). The Darkroom is not a mode: it is where your photos live, opened from the thumbnail.
+- **Top row:** sits just under the Dynamic Island (not beside it). Flash and night mode left, the aspect capsule in the middle, exposure and settings right. The exposure button shows the value once it isn't 0.
+- **Panel:** the mode names sit right under a full-width 4:3 picture and the shutter row under them; spare height goes below the shutter. Film adds its stock row above the names, so the shutter never moves.
 - **Photo:** the best plain camera.
   - Native (`camera: 2`): one persistent AVCaptureSession (`ios/Pardus/CameraEngine.swift`). Its preview layer sits *behind* a transparent web view, at the rect the page sends with `cam.layout`. Shots come from that running session, so the preview never freezes. The full contract is in `app/camera.js` and the Swift files.
   - Safari falls back to getUserMedia (`WebCamera` in `app/camera.js`).
   - It saves straight to Photos.
-- **Aspect:** 4:3 · 1:1 · 16:9, a plain segmented control under the picture. 1:1 is centred in the 3:4 box. 16:9 runs full width from below the island and overlaps the panel (`.cam.tall`, `--overlap`), and the panel goes to a gradient. Native crops in Swift (3:4, 1:1 or 9:16).
+- **Aspect:** the "4:3" capsule in the top row; each tap steps 4:3 → 16:9 → 1:1. 1:1 is centred in the 3:4 box. 16:9 runs full width from below the island and overlaps the panel (`.cam.tall`, `--overlap`), and the panel goes to a gradient. Native crops in Swift (3:4, 1:1 or 9:16).
 - **Zoom, like the Camera app:** lens chips (.5 / 1 / 2, plus 3 on Pro models). The active chip reads the exact value ("1.5×"). Pinch anywhere on the viewfinder. Long-press or drag on the chips to open the zoom wheel, an arc on a log scale. Crossing a lens gives a haptic tick.
 - **Focus and exposure:** tap to focus (yellow box with a sun). Dragging vertically after a tap sets EV. Long press (600ms) gives AE/AF Lock with a badge.
 - **Composition settings:** aspect, rule-of-thirds grid, level. The level line comes from `devicemotion`, shows only within 20° of level, and turns amber with a haptic within 1°.
@@ -133,6 +135,10 @@ The viewfinder starts below the island row. Its height fits its aspect (3:4 for 
 - **Style:** background, border, spacing and corners.
 - **Output:** Preview is a full-screen snapping carousel. Export saves the slides to Photos, shares them, or saves one strip image. Darkroom edits are included.
 
+## Corners
+
+Rounded rectangles use continuous (superellipse) corners like iOS: `icons/squircle.svg` nine-sliced with `-webkit-mask-box-image`, the mask's corner running 1.53 × the radius. Circles and capsules keep circular ends. The native preview uses `cornerCurve = .continuous`.
+
 ## Interaction rules
 
 - Press feedback is `:active` scale (0.92–0.97) at 100–160ms with `--ease`.
@@ -140,4 +146,6 @@ The viewfinder starts below the island row. Its height fits its aspect (3:4 for 
 - Hit targets are 44pt or larger. 36px visual buttons extend their target with `::before`.
 - Reduced Motion removes travel and keeps fades.
 - No tap highlight. `overscroll-behavior: none` on the root, `contain` in scrollers.
-- Zoom is never disabled.
+- Page zoom is off in the native app only, because pinch belongs to the camera. Safari keeps it, and the viewfinder cancels `gesturestart` itself.
+- Horizontal controls (sliders) commit only once a drag is clearly sideways; a vertical swipe scrolls the panel.
+- Photos: tap the editor's photo to hide the tools, double-tap to zoom, and hold to see the original. In the viewer, swipe to page and swipe down to close.
