@@ -38,7 +38,7 @@ struct WebContainer: UIViewRepresentable {
         bridge.webView = wv
 
         let host = CameraHostView(webView: wv)
-        bridge.camera.attach(host.preview)
+        bridge.camera.attach(host.preview, backdrop: host.backdrop)
         wv.load(URLRequest(url: LocalServer.shared.baseURL))
         return host
     }
@@ -46,8 +46,10 @@ struct WebContainer: UIViewRepresentable {
     func updateUIView(_ uiView: CameraHostView, context: Context) {}
 }
 
-/// Black, then the camera preview, then the full-screen web view. The page's CSS pixels are this view's points.
+/// Black, then the blurred live backdrop, then the camera preview, then the full-screen web view. The page's CSS
+/// pixels are this view's points.
 final class CameraHostView: UIView {
+    let backdrop = CameraBackdropView(frame: .zero)
     let preview = CameraPreviewView(frame: .zero)
     let webView: PardusWebView
 
@@ -55,6 +57,9 @@ final class CameraHostView: UIView {
         self.webView = webView
         super.init(frame: .zero)
         backgroundColor = .black
+        backdrop.frame = bounds
+        backdrop.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        addSubview(backdrop)
         addSubview(preview)
         webView.frame = bounds
         webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]

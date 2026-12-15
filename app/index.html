@@ -77,15 +77,15 @@
 
 <!-- ============================================================ camera ============================================================ -->
 <main class="cam" id="cam" data-mode="photo">
+  <div class="backdrop" aria-hidden="true"><canvas id="vf-backdrop"></canvas></div>
+  <!-- as in the Camera app: the format on the left, one capsule of controls on the right -->
   <div class="topbar" id="topbar">
-    <div class="tb-group">
-      <button class="tb" id="btn-flash" aria-label="Flash off" aria-pressed="false"><svg class="i"><use href="#i-flash-off"/></svg></button>
-      <button class="tb" id="btn-nightmode" aria-label="Night mode" aria-pressed="false"><svg class="i"><use href="#i-moon"/></svg></button>
-    </div>
     <button class="aspect-btn num" id="btn-aspect" aria-label="Aspect ratio 4:3">4:3</button>
     <div class="tb-group">
+      <button class="tb" id="btn-nightmode" aria-label="Night mode" aria-pressed="false"><svg class="i"><use href="#i-moon"/></svg></button>
+      <button class="tb" id="btn-flash" aria-label="Flash off" aria-pressed="false"><svg class="i"><use href="#i-flash-off"/></svg></button>
       <button class="tb" id="btn-ev" aria-label="Exposure" aria-expanded="false"><svg class="i"><use href="#i-ev"/></svg><span class="ev-val num" id="ev-val"></span></button>
-      <button class="tb" id="btn-settings" aria-haspopup="dialog" aria-label="Settings"><svg class="i"><use href="#i-sliders"/></svg></button>
+      <button class="tb" id="btn-settings" aria-haspopup="dialog" aria-label="Settings"><svg class="i"><use href="#i-more"/></svg></button>
     </div>
   </div>
 
@@ -121,14 +121,14 @@
       <button class="film-pill" id="btn-film" aria-haspopup="dialog"><b id="pill-stock">Kodachrome 40</b><span id="pill-format">Super 8</span><svg class="i"><use href="#i-chev-down"/></svg></button>
       <div class="dial" id="dial" role="slider" aria-label="Exposure" aria-valuemin="-3" aria-valuemax="3" aria-valuenow="0" tabindex="0" hidden><canvas></canvas></div>
     </div>
-    <nav class="modes" id="modes" aria-label="Camera modes"><div class="modes-track" id="modes-track">
-      <button class="mode" data-mode="photo">Photo</button>
-      <button class="mode" data-mode="film">Film</button>
-      <button class="mode" data-mode="sky">Night sky</button>
-    </div></nav>
+    <button class="shutter" id="shutter" aria-label="Take photo"><svg class="sring" viewBox="0 0 80 80" aria-hidden="true"><circle cx="40" cy="40" r="37"/></svg></button>
     <div class="dock">
-      <button class="thumb" id="btn-roll" aria-label="Last photo"><svg class="i"><use href="#i-photos"/></svg><svg class="ring" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="24.5"/></svg></button>
-      <button class="shutter" id="shutter" aria-label="Take photo"><svg class="sring" viewBox="0 0 80 80" aria-hidden="true"><circle cx="40" cy="40" r="37"/></svg></button>
+      <button class="thumb" id="btn-roll" aria-label="Darkroom"><svg class="i no-photo"><use href="#i-photos"/></svg><svg class="ring" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="24.5"/></svg></button>
+      <nav class="modes" id="modes" aria-label="Camera modes"><div class="modes-track" id="modes-track">
+        <button class="mode" data-mode="photo">Photo</button>
+        <button class="mode" data-mode="film">Film</button>
+        <button class="mode" data-mode="sky">Sky</button>
+      </div></nav>
       <button class="round" id="btn-flip" aria-label="Switch camera"><svg class="i"><use href="#i-flip"/></svg></button>
     </div>
   </div>

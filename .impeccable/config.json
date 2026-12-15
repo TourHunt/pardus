@@ -1,0 +1,18 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "radial-halo",
+        "value": "*",
+        "files": [
+          "app/app.css",
+          "app/index.html"
+        ],
+        "createdAt": "2026-12-15T21:49:45.840Z",
+        "reason": "Launch .launch-glow is the brand idea itself: the black panther is seen only against amber safelight; the icon is the same panther on an amber tile"
+      }
+    ]
+  }
+}

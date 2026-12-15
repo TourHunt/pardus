@@ -31,14 +31,18 @@ enum PardusError: LocalizedError {
 ///   cam.layout  → `{x, y, w, h, radius, visible, duration}` places the preview under the page (CSS px)
 ///   cam.zoom    → `{z, animated}` → `{z}`;  cam.ev → `{ev}` → `{ev}`;  cam.focus → `{x, y, lock}` (0…1 in the preview)
 ///   cam.frames  → `{on, long}` JPEG frames for the film renderer at GET /native/frame.jpg
-///   capture     → `{flash, save, aspect, mirror}` a still from the running camera → `{url, saved, w, h}`
-///   night       → `{frames, aspect}` handheld low-light burst, merged → `{url, w, h, frames}`
+///   capture     → `{flash, save, aspect, mirror}` a still from the running camera → `{url, saved, w, h, thumb}`
+///                 (`thumb`: base64 JPEG, long edge ~360 px, to show at once; `saved` is true as soon as a save was
+///                 started, the library write finishes in the background)
+///   night       → `{frames, aspect}` handheld low-light burst, merged → `{url, w, h, frames, thumb}`
 ///   pick        → `{limit}` the system photo picker → `{items: [{url, name, w, h}]}`
 ///   saveVideo   → `{data: base64, ext: mp4|mov}` added to the photo library
 ///   motion.start / motion.stop → gravity for the level, as `motion` events `{x, y, z}` (in g, device axes) at 30 Hz
 ///   haptic      → `{style}`: light, medium, rigid, select or success
 ///   save        → `{data: base64 JPEG}` added to the photo library
 ///   moon / stars → opens the native sky screens; resolves `{url}` if the user chose to develop the result
+/// Behind the page: while the preview is visible (cam.layout visible: true) a full-screen backdrop shows the live
+/// scene tiny, blurred and darkened (about 8 fps), so transparent camera chrome reads like the Camera app's bars.
 /// Events back to the page: `window` CustomEvent `pardus-camera`, `detail.type` one of shutter, zoom, state,
 /// focusReset, night, pick.
 final class Bridge: NSObject, ObservableObject, WKScriptMessageHandlerWithReply, WKUIDelegate, WKNavigationDelegate {

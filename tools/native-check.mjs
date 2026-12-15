@@ -52,12 +52,10 @@ if (!caps[0]?.includes('"aspect":"3:4"')) await fail('photo capture should send 
 if (caps.length !== 2) await fail('expected two captures');
 if (!caps[0].includes('"save":true') || !caps[1].includes('"save":false')) await fail('photo capture should save natively, film capture should not');
 if (!calls.some(c => c.startsWith('save('))) await fail('developed film photo was not saved');
-// viewer shows the latest photo
+// the last-photo button opens the Darkroom; its newest photo is the film shot
 await page.click('#btn-roll'); await page.waitForTimeout(1500);
-const title = await page.textContent('#vw-title');
-await page.click('#vw-close'); await page.waitForTimeout(400);
+const title = await page.getAttribute('#screen-darkroom [data-photo]', 'aria-label');
 // darkroom: add from iPhone goes through the native picker
-await page.click('#btn-roll'); await page.waitForTimeout(900); if (await page.locator('#viewer.on').count()) await page.click('#vw-library'); await page.waitForTimeout(900);
 await page.click('#screen-darkroom [data-tab="all"]'); await page.waitForTimeout(700);
 const before = await page.$$eval('#screen-darkroom [data-photo]', x => x.length);
 await page.click('#screen-darkroom [data-a="select"]').catch(() => {}); await page.click('#screen-darkroom [data-a="select"]').catch(() => {});

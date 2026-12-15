@@ -24,6 +24,48 @@ final class CameraPreviewView: UIView {
     required init?(coder: NSCoder) { fatalError("not used") }
 }
 
+/// Behind the preview, full screen: the scene itself, tiny and blurred, under a dark veil, as the iOS 26 Camera app
+/// shows it through its translucent top and bottom bars. The page's camera chrome is transparent over it.
+final class CameraBackdropView: UIView {
+    /// Holds the frames; a plain sublayer, so changing its contents cross-fades (a view's own layer would not).
+    let scene = CALayer()
+    private let veil = CALayer()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .black
+        isUserInteractionEnabled = false
+        clipsToBounds = true
+        scene.contentsGravity = .resizeAspectFill
+        scene.magnificationFilter = .linear
+        scene.minificationFilter = .linear
+        veil.backgroundColor = UIColor(white: 0, alpha: 0.55).cgColor
+        layer.addSublayer(scene)
+        layer.addSublayer(veil)
+        isHidden = true
+        alpha = 0
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        scene.frame = bounds
+        veil.frame = bounds
+        CATransaction.commit()
+    }
+
+    /// Main thread. A short cross-fade, so the 8 fps updates read as smooth motion.
+    func show(_ image: CGImage) {
+        CATransaction.begin()
+        CATransaction.setAnimationDuration(0.14)
+        scene.contents = image
+        CATransaction.commit()
+    }
+}
+
 /// The app's camera: one long-lived AVCaptureSession that drives the native preview, takes photos without ever
 /// stopping (so the viewfinder never freezes), and hands small JPEG frames to the page's WebGL film renderer.
 ///
@@ -52,6 +94,7 @@ final class CameraEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
 
     /// Set once by the host view; main thread only.
     private(set) weak var previewView: CameraPreviewView?
+    private(set) weak var backdropView: CameraBackdropView?
 
     // MARK: session-queue state
     private var device: AVCaptureDevice?
@@ -82,9 +125,11 @@ final class CameraEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
     private var framesOn = false
     private var frameLong = 720
     private var nightActive = false
+    private var backdropOn = false           // the preview is on screen, so the backdrop wants frames
 
     // MARK: video-queue state
     private var lastFrameTime: CFTimeInterval = 0
+    private var lastBackdropTime: CFTimeInterval = 0
     private var nightJob: NightJob?
 
     // MARK: main-thread state (zoom event throttle)
@@ -120,8 +165,9 @@ final class CameraEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
     // MARK: - Preview (main thread)
 
     /// Called by the host view when it creates the preview; the layer shows the session from then on.
-    func attach(_ view: CameraPreviewView) {
+    func attach(_ view: CameraPreviewView, backdrop: CameraBackdropView? = nil) {
         previewView = view
+        backdropView = backdrop
         view.previewLayer.session = session
         if let c = view.previewLayer.connection { Orientation.portrait(c) }
     }
@@ -130,6 +176,9 @@ final class CameraEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
     func layout(x: Double, y: Double, w: Double, h: Double, radius: Double, visible: Bool, duration: Double) {
         DispatchQueue.main.async {
             guard let v = self.previewView else { return }
+            let b = self.backdropView
+            self.locked { self.backdropOn = visible && b != nil }
+            self.sessionQueue.async { self.updateVideoConnection() }
             let frame = CGRect(x: x, y: y, width: max(0, w), height: max(0, h))
             if visible && v.isHidden {
                 // appearing: take the new place at once and only fade in (don't grow out of the old rect)
@@ -140,15 +189,18 @@ final class CameraEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
                 CATransaction.commit()
                 v.isHidden = false
             }
+            if visible { b?.isHidden = false }
             let apply = {
                 v.frame = frame
                 v.layer.cornerRadius = CGFloat(max(0, radius))
                 v.alpha = visible ? 1 : 0
+                b?.alpha = visible ? 1 : 0
             }
             if duration > 0 {
                 UIView.animate(withDuration: duration, delay: 0, usingSpringWithDamping: 1, initialSpringVelocity: 0,
                                options: [.beginFromCurrentState, .allowUserInteraction], animations: apply) { _ in
                     if !visible && v.alpha == 0 { v.isHidden = true }
+                    if !visible && (b?.alpha ?? 1) == 0 { b?.isHidden = true }
                 }
             } else {
                 v.layer.removeAllAnimations()
@@ -156,6 +208,7 @@ final class CameraEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
                 CATransaction.setDisableActions(true)
                 apply()
                 v.isHidden = !visible
+                b?.isHidden = !visible
                 CATransaction.commit()
             }
         }
@@ -176,8 +229,10 @@ final class CameraEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
 
     /// Stops the session (the sky screens and a backgrounded app need the camera free). `done` runs on main.
     func stop(_ done: (() -> Void)? = nil) {
+        locked { backdropOn = false }
         sessionQueue.async {
             self.wanted = false
+            self.updateVideoConnection()
             if self.session.isRunning { self.session.stopRunning() }
             DispatchQueue.main.async { done?() }
         }
@@ -249,7 +304,8 @@ final class CameraEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
             session.addOutput(videoOutput)
             outputsAdded = true
         }
-        photoOutput.maxPhotoQualityPrioritization = .quality
+        // balanced: Smart HDR without the second-long Deep Fusion wait, so the shutter is ready again at once
+        photoOutput.maxPhotoQualityPrioritization = .balanced
 
         let best = Self.bestFormat(dev)
         let hasUltraWide = dev.deviceType == .builtInTripleCamera || dev.deviceType == .builtInDualWideCamera
@@ -281,7 +337,7 @@ final class CameraEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         if let c = videoOutput.connection(with: .video) {
             Orientation.portrait(c)
             if c.isVideoMirroringSupported { c.automaticallyAdjustsVideoMirroring = false; c.isVideoMirrored = f == .front }
-            c.isEnabled = locked { framesOn || nightActive }
+            c.isEnabled = locked { framesOn || nightActive || backdropOn }
         }
         session.commitConfiguration()
         committed = true
@@ -477,9 +533,9 @@ final class CameraEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         sessionQueue.async { self.updateVideoConnection() }
     }
 
-    /// Frames flow only while someone needs them (the film preview or a night capture).
+    /// Frames flow only while someone needs them (the film preview, a night capture, or the backdrop).
     private func updateVideoConnection() {
-        let on = locked { framesOn || nightActive }
+        let on = locked { framesOn || nightActive || backdropOn }
         if let c = videoOutput.connection(with: .video), c.isEnabled != on { c.isEnabled = on }
     }
 
@@ -492,12 +548,35 @@ final class CameraEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
                 if job.stacker.accepted >= job.stacker.target { finishNight(job) }
             }
         }
-        let (on, long) = locked { (framesOn, frameLong) }
-        guard on else { return }
+        let (on, long, back) = locked { (framesOn, frameLong, backdropOn) }
         let now = CACurrentMediaTime()
+        if back, now - lastBackdropTime >= 1.0 / 8, let view = backdropView {
+            lastBackdropTime = now
+            if let cg = Self.backdropImage(pb) { DispatchQueue.main.async { view.show(cg) } }
+        }
+        guard on else { return }
         guard now - lastFrameTime >= 1.0 / 31 else { return }
         lastFrameTime = now
         if let jpeg = Self.encodeFrame(pb, long: long) { LocalServer.shared.setFrame(jpeg) }
+    }
+
+    /// The backdrop's frame: about 64 px on the long edge, blurred, so scaling it to the screen stays soft.
+    private static func backdropImage(_ pb: CVPixelBuffer) -> CGImage? {
+        let img = CIImage(cvPixelBuffer: pb)
+        let e = img.extent
+        guard e.width > 0, e.height > 0 else { return nil }
+        let scale = 64.0 / Double(max(e.width, e.height))
+        let f = CIFilter.lanczosScaleTransform()
+        f.inputImage = img
+        f.scale = Float(scale)
+        f.aspectRatio = 1
+        guard let small = f.outputImage else { return nil }
+        let box = CGRect(x: 0, y: 0, width: (e.width * scale).rounded(.down), height: (e.height * scale).rounded(.down))
+        let blur = CIFilter.gaussianBlur()
+        blur.inputImage = small.clampedToExtent()
+        blur.radius = 3
+        guard let out = blur.outputImage?.cropped(to: box) else { return nil }
+        return ci.createCGImage(out, from: box, format: .RGBA8, colorSpace: sRGB)
     }
 
     /// Downscale (Lanczos, on the GPU) and JPEG-encode one upright frame.
@@ -555,9 +634,16 @@ final class CameraEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
             }
         }
         let url = try LocalServer.shared.publish(dev.jpeg, ext: "jpg")
-        var saved = false
-        if save { saved = (try? await PhotoLibrary.save(photo: dev.library)) != nil }
-        return ["url": url, "saved": saved, "w": dev.w, "h": dev.h]
+        if save {
+            // the library save can take a moment; the page doesn't wait for it
+            let library = dev.library
+            Task.detached {
+                do { try await PhotoLibrary.save(photo: library) } catch { print("Pardus: save to Photos failed: \(error)") }
+            }
+        }
+        var reply: [String: Any] = ["url": url, "saved": save, "w": dev.w, "h": dev.h]
+        if let t = dev.thumb { reply["thumb"] = t.base64EncodedString() }
+        return reply
     }
 
     private func shoot(flash: String) async throws -> (data: Data, front: Bool) {
@@ -571,7 +657,7 @@ final class CameraEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
                     ? AVCapturePhotoSettings(format: [AVVideoCodecKey: AVVideoCodecType.hevc])
                     : AVCapturePhotoSettings(format: [AVVideoCodecKey: AVVideoCodecType.jpeg])
                 settings.maxPhotoDimensions = out.maxPhotoDimensions
-                settings.photoQualityPrioritization = .quality
+                settings.photoQualityPrioritization = .balanced
                 let mode: AVCaptureDevice.FlashMode = flash == "on" ? .on : flash == "auto" ? .auto : .off
                 if out.supportedFlashModes.contains(mode) { settings.flashMode = mode }
                 let front = self.facing == .front
@@ -586,7 +672,21 @@ final class CameraEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         }
     }
 
-    struct Developed { let jpeg: Data; let library: Data; let w: Int; let h: Int }
+    struct Developed { let jpeg: Data; let library: Data; let w: Int; let h: Int; let thumb: Data? }
+
+    /// A small JPEG (long edge ~360 px) for the page to show at once, before the full photo has crossed over.
+    static func thumbnail(_ img: CIImage, space: CGColorSpace) -> Data? {
+        let e = img.extent
+        guard e.width > 0, e.height > 0 else { return nil }
+        let scale = min(1, 360.0 / Double(max(e.width, e.height)))
+        let f = CIFilter.lanczosScaleTransform()
+        f.inputImage = img
+        f.scale = Float(scale)
+        f.aspectRatio = 1
+        guard let out = f.outputImage else { return nil }
+        let box = CGRect(x: out.extent.minX, y: out.extent.minY, width: (e.width * scale).rounded(.down), height: (e.height * scale).rounded(.down))
+        return ci.jpegRepresentation(of: out.cropped(to: box), colorSpace: space, options: [quality: 0.7])
+    }
 
     /// Upright pixels (orientation 1), centre crop, optional mirror, metadata kept.
     static func develop(_ data: Data, aspect: String, mirror: Bool) throws -> Developed {
@@ -598,13 +698,13 @@ final class CameraEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         img = img.transformed(by: CGAffineTransform(translationX: -img.extent.minX, y: -img.extent.minY))
         let w = Int(img.extent.width.rounded()), h = Int(img.extent.height.rounded())
         img = img.settingProperties(uprightMetadata(src.properties, w: w, h: h))
-        guard let jpeg = ci.jpegRepresentation(of: img, colorSpace: space, options: [quality: 0.92]) else { throw PardusError.noPhotoData }
+        guard let jpeg = ci.jpegRepresentation(of: img, colorSpace: space, options: [quality: 0.9]) else { throw PardusError.noPhotoData }
         // the library keeps the camera's own HEIC when nothing changed; otherwise a re-encoded HEIC (JPEG if that fails)
         var library = data
         if cropped || mirror {
             library = ci.heifRepresentation(of: img, format: .RGBA8, colorSpace: space, options: [quality: 0.9]) ?? jpeg
         }
-        return Developed(jpeg: jpeg, library: library, w: w, h: h)
+        return Developed(jpeg: jpeg, library: library, w: w, h: h, thumb: thumbnail(img, space: space))
     }
 
     /// Centre crop to a portrait aspect: "3:4" (none for a 4:3 sensor), "1:1" or "9:16".
@@ -684,14 +784,16 @@ final class CameraEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         sessionQueue.async { self.endNightExposure(saved) }
         guard stacker.accepted > 0 else { throw PardusError.nightFailed }
 
-        let out: (jpeg: Data, w: Int, h: Int) = try await withCheckedThrowingContinuation { k in
+        let out: (jpeg: Data, w: Int, h: Int, thumb: Data?) = try await withCheckedThrowingContinuation { k in
             processQueue.async {
                 do { k.resume(returning: try autoreleasepool { try Self.developNight(stacker, space: space, aspect: aspect) }) }
                 catch { k.resume(throwing: error) }
             }
         }
         let url = try LocalServer.shared.publish(out.jpeg, ext: "jpg")
-        return ["url": url, "w": out.w, "h": out.h, "frames": stacker.accepted]
+        var reply: [String: Any] = ["url": url, "w": out.w, "h": out.h, "frames": stacker.accepted]
+        if let t = out.thumb { reply["thumb"] = t.base64EncodedString() }
+        return reply
     }
 
     /// Video queue. Ends a night job once (when full or on timeout).
@@ -754,7 +856,7 @@ final class CameraEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         if aeafLocked { focusToken += 1; lockWhenSettled(token: focusToken, tries: 0) }
     }
 
-    private static func developNight(_ stacker: NightStacker, space: CGColorSpace, aspect: String?) throws -> (jpeg: Data, w: Int, h: Int) {
+    private static func developNight(_ stacker: NightStacker, space: CGColorSpace, aspect: String?) throws -> (jpeg: Data, w: Int, h: Int, thumb: Data?) {
         guard let cg = stacker.image(colorSpace: space) else { throw PardusError.nightFailed }
         var img = CIImage(cgImage: cg)
         // lift the shadows a touch and smooth what noise the merge left, without smearing detail
@@ -770,8 +872,8 @@ final class CameraEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         if let o = nr.outputImage { img = o.cropped(to: CGRect(x: 0, y: 0, width: cg.width, height: cg.height)) }
         img = cropToAspect(img, aspect)
         img = img.transformed(by: CGAffineTransform(translationX: -img.extent.minX, y: -img.extent.minY))
-        guard let jpeg = ci.jpegRepresentation(of: img, colorSpace: space, options: [quality: 0.92]) else { throw PardusError.nightFailed }
-        return (jpeg, Int(img.extent.width.rounded()), Int(img.extent.height.rounded()))
+        guard let jpeg = ci.jpegRepresentation(of: img, colorSpace: space, options: [quality: 0.9]) else { throw PardusError.nightFailed }
+        return (jpeg, Int(img.extent.width.rounded()), Int(img.extent.height.rounded()), thumbnail(img, space: space))
     }
 
     // MARK: - Lifecycle

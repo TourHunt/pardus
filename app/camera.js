@@ -83,8 +83,9 @@ class NativeCamera {
   }
   source() { return this.latest; }
   async snapshot(w = 320) { return this.latest ? createImageBitmap(this.latest, { resizeWidth: w, resizeQuality: 'medium' }) : null; }
-  async capture({ flash = 'off', aspect = '4:3', mirror = true, save = false } = {}) {
+  async capture({ flash = 'off', aspect = '4:3', mirror = true, save = false, onThumb } = {}) {
     const r = await nativeCall({ cmd: 'capture', flash, save, aspect: NATIVE_ASPECT[aspect] || '3:4', mirror });
+    if (r.thumb) onThumb?.('data:image/jpeg;base64,' + r.thumb);
     return { blob: await loadPublished(r.url), saved: !!r.saved };
   }
   async night({ aspect = '4:3', onProgress } = {}) {
@@ -101,9 +102,9 @@ class NativeCamera {
 export async function loadPublished(url) {
   try {
     const { data } = await nativeCall({ cmd: 'read', url });
-    const bin = atob(data), a = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
-    return new Blob([a], { type: 'image/jpeg' });
+    // the browser decodes base64 natively (and off the main thread) when it is a data: URL; a JS loop over
+    // millions of characters froze the camera for a moment after every shot
+    return await (await fetch('data:image/jpeg;base64,' + data)).blob();
   } catch (e) {
     for (let i = 0; i < 2; i++) {
       try { const r = await fetch(url, { cache: 'no-store' }); if (r.ok) return await r.blob(); } catch {}

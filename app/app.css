@@ -9,9 +9,9 @@
   --s4: #333336;
   --line: rgba(255, 255, 255, .09);
   --ink: #f5f3ef;
-  --ink2: rgba(245, 243, 239, .64);
-  --ink3: rgba(245, 243, 239, .40);
-  --ink4: rgba(245, 243, 239, .18);
+  --ink2: #a09f9c;          /* solid, not translucent: an icon whose strokes cross would darken where they overlap */
+  --ink3: #6b6a68;
+  --ink4: #343433;
   --amber: #f2a23a;
   --amber-ink: #1a1206;
   --red: #ff5a4f;
@@ -109,18 +109,27 @@ input[type="range"]::-moz-range-thumb { width: 26px; height: 26px; border: 0; bo
 
 /* ------------------------------------------------------------------ camera */
 .cam { position: fixed; inset: 0; background: #000; overflow: hidden; }
-/* the top row sits just below the Dynamic Island, clear of the screen's rounded top corners */
-.topbar { position: absolute; left: calc(var(--sl) + 24px); right: calc(var(--sr) + 24px); top: var(--row-top, 8px); height: 36px; display: flex; justify-content: space-between; z-index: 5; pointer-events: none; }
-.tb-group { display: flex; gap: 10px; pointer-events: auto; }
-.tb { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; color: var(--ink); background: rgba(255, 255, 255, .08); transition: transform .14s var(--ease), background-color .2s, color .2s; position: relative; }
-.tb::before { content: ''; position: absolute; inset: -4px; }           /* 44pt hit area */
+/* Around the picture, as in the Camera app, the chrome is not flat black: the scene itself, blurred and darkened,
+   shows through, so the frame takes on the light of what you are shooting. In the app the native layer draws it
+   (the page is transparent there); in a browser a tiny canvas copy of the feed, scaled up, does. */
+.backdrop { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.backdrop canvas { position: absolute; inset: -40px; width: calc(100% + 80px); height: calc(100% + 80px); filter: blur(28px) saturate(1.2) brightness(.42); opacity: 0; transition: opacity .6s var(--ease); }
+.backdrop canvas.on { opacity: 1; }
+
+html.native-cam .backdrop { display: none; }
+
+/* the top row: a little below the Dynamic Island, where a thumb reaches it */
+.topbar { position: absolute; left: calc(var(--sl) + 16px); right: calc(var(--sr) + 16px); top: var(--row-top, 8px); height: 36px; display: flex; justify-content: space-between; align-items: center; z-index: 5; pointer-events: none; }
+.tb-group { display: flex; align-items: center; height: 36px; padding: 0 4px; border-radius: 18px; background: rgba(28, 28, 30, .72); -webkit-backdrop-filter: blur(20px) saturate(1.4); backdrop-filter: blur(20px) saturate(1.4); pointer-events: auto; }
+.tb { width: 36px; height: 36px; display: grid; place-items: center; color: var(--ink); transition: transform .14s var(--ease), color .2s; position: relative; }
+.tb::before { content: ''; position: absolute; inset: -4px 0; }           /* 44pt hit area */
 .tb .i { width: 21px; height: 21px; }
-.tb:active { transform: scale(.9); }
-.tb[aria-pressed="true"], .tb[aria-expanded="true"] { background: var(--amber); color: var(--amber-ink); }
-/* aspect, Camera app style: one glass capsule in the middle of the top row; a tap steps 4:3 → 16:9 → 1:1 */
-.aspect-btn { position: absolute; left: 50%; top: 0; height: 36px; min-width: 56px; padding: 0 14px; margin-left: -28px; border-radius: 18px; background: rgba(255, 255, 255, .08); color: var(--ink); font-size: 14px; font-weight: 600; letter-spacing: .01em; pointer-events: auto; transition: transform .14s var(--ease), opacity .2s, background-color .2s; }
+.tb:active { transform: scale(.88); }
+/* on, as in the Camera app: the icon turns yellow; no filled disc */
+.tb[aria-pressed="true"], .tb[aria-expanded="true"] { color: var(--amber); }
+.aspect-btn { height: 36px; min-width: 60px; padding: 0 14px; border-radius: 18px; background: rgba(28, 28, 30, .72); -webkit-backdrop-filter: blur(20px) saturate(1.4); backdrop-filter: blur(20px) saturate(1.4); color: var(--ink); font-size: 15px; font-weight: 600; letter-spacing: .01em; pointer-events: auto; position: relative; transition: transform .14s var(--ease), opacity .2s; }
 .aspect-btn::before { content: ''; position: absolute; inset: -4px; }
-.aspect-btn:active { transform: scale(.92); background: rgba(255, 255, 255, .16); }
+.aspect-btn:active { transform: scale(.92); }
 .aspect-btn.changed { animation: aspect-pop .32s var(--ease); }
 @keyframes aspect-pop { 40% { color: var(--amber); transform: scale(1.08); } }
 .cam[data-mode="film"] .aspect-btn { opacity: 0; pointer-events: none; }
@@ -129,8 +138,7 @@ input[type="range"]::-moz-range-thumb { width: 26px; height: 26px; border: 0; bo
 .tb.has-ev { color: var(--amber); }
 .tb.has-ev .i { display: none; }
 .tb.has-ev .ev-val { display: block; }
-.tb.has-ev[aria-expanded="true"] { color: var(--amber-ink); }
-.tb.auto::after { content: 'A'; position: absolute; right: 3px; bottom: 2px; font: 700 9px/1 var(--sans); }
+.tb.auto::after { content: 'A'; position: absolute; right: 3px; bottom: 4px; font: 700 9px/1 var(--sans); }
 
 .viewfinder { position: absolute; left: var(--vf-left, 0); top: var(--vf-top, 60px); width: var(--vf-w, 100%); height: var(--vf-h, 70%); background: #0b0b0b; overflow: hidden; transform-origin: 50% 0; transition: transform .45s var(--sheet), border-radius .45s var(--sheet), width .32s var(--ease), height .32s var(--ease), left .32s var(--ease), top .32s var(--ease); touch-action: none; }
 .viewfinder video, .viewfinder canvas#vf { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -179,44 +187,25 @@ input[type="range"]::-moz-range-thumb { width: 26px; height: 26px; border: 0; bo
 .gate-msg h2 { font: 600 20px/1.2 var(--display); letter-spacing: -.02em; }
 .gate-msg p { color: var(--ink2); font-size: 15px; max-width: 290px; margin-bottom: 10px; }
 
-.panel { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 calc(var(--sr) + 30px) calc(var(--sb) + 8px + var(--panel-extra, 0px)) calc(var(--sl) + 30px); transition: background-color .3s; display: grid; grid-template-rows: 38px 92px; align-items: center; }
-.cam[data-mode="film"] .panel { grid-template-rows: 44px 38px 92px; }
-.cam:not([data-mode="film"]) .ctl-row { position: absolute; left: calc(var(--sl) + 30px); right: calc(var(--sr) + 30px); bottom: calc(var(--sb) + 8px + var(--panel-extra, 0px) + 92px); height: 38px; pointer-events: none; }
-.cam:not([data-mode="film"]) .ctl-row .dial { pointer-events: auto; height: 38px; }
-.modes { transition: opacity .2s; }
-.cam.ev-open:not([data-mode="film"]) .modes { opacity: 0; pointer-events: none; }
-.ctl-row { display: flex; justify-content: center; align-items: center; position: relative; height: 44px; }
-.film-pill { height: 36px; padding: 0 12px 0 15px; border-radius: 18px; display: flex; align-items: center; gap: 7px; background: rgba(255, 255, 255, .1); font-size: 15px; max-width: 100%; transition: transform .14s var(--ease), background-color .2s, opacity .2s; }
+/* Bottom, as in the Camera app: the shutter on its own, then one row for the last photo, the modes and the flip.
+   Everything is placed from JS-set centres (--shutter-c, --dock-c) so it stays put whatever the picture does. */
+.panel { position: absolute; inset: 0; pointer-events: none; }
+.panel > * { pointer-events: auto; }
+.ctl-row { position: absolute; left: calc(var(--sl) + 30px); right: calc(var(--sr) + 30px); top: calc(var(--shutter-c) - 39px - 56px); height: 44px; display: flex; justify-content: center; align-items: center; pointer-events: none; z-index: 4; }
+.ctl-row > * { pointer-events: auto; }
+.film-pill { height: 36px; padding: 0 12px 0 15px; border-radius: 18px; display: flex; align-items: center; gap: 7px; background: rgba(28, 28, 30, .72); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); font-size: 15px; max-width: 100%; transition: transform .14s var(--ease), opacity .2s; }
 .film-pill b { font-weight: 600; white-space: nowrap; }
 .film-pill span { color: var(--ink2); white-space: nowrap; }
 .film-pill span::before { content: '·'; margin-right: 7px; color: var(--ink3); }
 .film-pill .i { width: 16px; height: 16px; color: var(--ink2); stroke-width: 2; }
-.film-pill:active { transform: scale(.96); background: rgba(255, 255, 255, .16); }
-.cam[data-mode="photo"] .film-pill { opacity: 0; pointer-events: none; }
-.cam.ev-open .film-pill { opacity: 0; pointer-events: none; }
+.film-pill:active { transform: scale(.96); }
+.cam:not([data-mode="film"]) .film-pill, .cam.ev-open .film-pill { opacity: 0; pointer-events: none; }
+.cam.ev-open .zooms { opacity: 0; pointer-events: none; }
 .dial { position: absolute; inset: 0 -30px; height: 44px; touch-action: none; cursor: ew-resize; -webkit-mask: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent); mask: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent); }
 .dial canvas { width: 100%; height: 100%; display: block; }
 .dial::after { content: ''; position: absolute; left: 50%; bottom: 3px; width: 2px; height: 20px; margin-left: -1px; border-radius: 1px; background: var(--amber); }
 
-.modes { height: 38px; overflow: hidden; position: relative; touch-action: pan-y; -webkit-mask: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent); mask: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent); margin: 0 -30px; }
-.modes-track { position: absolute; left: 0; top: 0; height: 38px; display: flex; gap: 6px; transition: transform .38s var(--ease); white-space: nowrap; }
-.mode { height: 38px; padding: 0 12px; font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ink2); transition: color .2s; }
-.mode[aria-current="page"] { color: var(--amber); }
-.mode:active { color: var(--ink); }
-
-.dock { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; height: 92px; }
-.dock > :first-child { justify-self: start; } .dock > :last-child { justify-self: end; }
-.thumb { width: 50px; height: 50px; border-radius: 10px; overflow: hidden; display: grid; place-items: center; background: var(--s2); position: relative; transition: transform .14s var(--ease); color: var(--ink3); }
-.thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; transition: opacity .3s var(--ease), filter .3s; }
-.thumb img.in { animation: thumbIn .42s var(--ease); }
-@keyframes thumbIn { from { transform: scale(.55); opacity: 0; } }
-.thumb .no-photo { width: 22px; height: 22px; }
-.thumb.has .no-photo { display: none; }
-.thumb:active { transform: scale(.92); }
-.thumb .ring { position: absolute; inset: -1px; width: 52px; height: 52px; fill: none; stroke: var(--amber); stroke-width: 2.4; stroke-dasharray: 154; stroke-dashoffset: calc(154 * (1 - var(--p, 0))); transform: rotate(-90deg); opacity: 0; transition: opacity .25s, stroke-dashoffset .2s linear; pointer-events: none; }
-.thumb.busy .ring { opacity: 1; }
-.thumb.busy img { filter: brightness(.55); }
-.shutter { width: 78px; height: 78px; border-radius: 50%; position: relative; display: grid; place-items: center; }
+.shutter { position: absolute; left: 50%; top: var(--shutter-c); width: 78px; height: 78px; margin: -39px 0 0 -39px; border-radius: 50%; display: grid; place-items: center; z-index: 4; }
 .shutter::before { content: ''; position: absolute; inset: 0; border-radius: 50%; border: 4px solid #fff; }
 .shutter::after { content: ''; width: 64px; height: 64px; border-radius: 50%; background: #fff; transition: transform .12s var(--ease), background-color .2s; }
 .shutter:active::after { transform: scale(.88); }
@@ -226,6 +215,26 @@ input[type="range"]::-moz-range-thumb { width: 26px; height: 26px; border: 0; bo
 .shutter.stacking::after { transform: scale(.5); border-radius: 8px; }
 .shutter.press::after { animation: press .3s var(--ease); }
 @keyframes press { 40% { transform: scale(.82); } }
+
+.dock { position: absolute; left: calc(var(--sl) + 24px); right: calc(var(--sr) + 24px); top: calc(var(--dock-c) - 24px); height: 48px; display: grid; grid-template-columns: 48px 1fr 48px; gap: 12px; align-items: center; z-index: 4; }
+.thumb { width: 48px; height: 48px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: rgba(28, 28, 30, .72); position: relative; transition: transform .14s var(--ease); color: var(--ink2); }
+.thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; transition: opacity .3s var(--ease), filter .3s; }
+.thumb img.in { animation: thumbIn .42s var(--ease); }
+@keyframes thumbIn { from { transform: scale(.55); opacity: 0; } }
+.thumb .no-photo { width: 22px; height: 22px; }
+.thumb.has .no-photo { display: none; }
+.thumb:active { transform: scale(.92); }
+.thumb .ring { position: absolute; inset: -2px; width: 52px; height: 52px; fill: none; stroke: var(--amber); stroke-width: 2.4; stroke-dasharray: 154; stroke-dashoffset: calc(154 * (1 - var(--p, 0))); transform: rotate(-90deg); opacity: 0; transition: opacity .25s, stroke-dashoffset .2s linear; pointer-events: none; }
+.thumb.busy .ring { opacity: 1; }
+.thumb.busy img { filter: brightness(.55); }
+.dock .round { width: 48px; height: 48px; background: rgba(28, 28, 30, .72); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); }
+
+/* the modes: one capsule; the current one sits in a lighter capsule of its own, in yellow */
+.modes { justify-self: center; height: 48px; padding: 4px; border-radius: 24px; background: rgba(28, 28, 30, .72); -webkit-backdrop-filter: blur(20px) saturate(1.4); backdrop-filter: blur(20px) saturate(1.4); touch-action: pan-y; position: relative; max-width: 100%; transition: opacity .2s; }
+.modes-track { position: relative; display: flex; height: 40px; }
+.modes-track::before { content: ''; position: absolute; top: 0; bottom: 0; left: var(--sel-x, 0); width: var(--sel-w, 0); border-radius: 20px; background: rgba(255, 255, 255, .1); box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .12); transition: left .32s var(--ease), width .32s var(--ease); }
+.mode { position: relative; height: 40px; padding: 0 14px; font-size: 14px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--ink); transition: color .2s; white-space: nowrap; }
+.mode[aria-current="page"] { color: var(--amber); }
 /* waiting for the camera to hand the photo over: a short arc runs round the thumbnail */
 .thumb.wait .ring { opacity: 1; stroke-dashoffset: 118; animation: spin .9s linear infinite; transition: opacity .25s; }
 @keyframes spin { to { transform: rotate(270deg); } }
@@ -293,9 +302,9 @@ html.native-cam .cam.cam-off .viewfinder { background: #0b0b0b; }
 .zooms button::before { content: ''; position: absolute; inset: -6px -2px; }
 .zooms button[aria-pressed="true"] { width: 38px; height: 38px; font-size: 12px; color: var(--amber); }
 .cam.wheeling .zooms { opacity: 0; }
-.zoom-wheel { position: absolute; left: 0; right: 0; bottom: 0; height: 112px; z-index: 4; pointer-events: none; opacity: 0; transform: translateY(10px); transition: opacity .25s, transform .3s var(--ease); }
+.zoom-wheel { position: absolute; left: 0; right: 0; bottom: 0; height: 150px; z-index: 4; pointer-events: none; opacity: 0; transform: translateY(24px); transition: opacity .22s var(--ease), transform .35s var(--ease); }
 .zoom-wheel canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-.zoom-wheel b { position: absolute; left: 50%; top: 4px; transform: translateX(-50%); font-size: 13px; font-weight: 600; color: var(--amber); padding: 4px 9px; border-radius: 12px; background: rgba(0, 0, 0, .4); }
+.zoom-wheel b { position: absolute; left: 50%; top: 56px; transform: translateX(-50%); font-size: 19px; font-weight: 600; color: var(--amber); font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px rgba(0, 0, 0, .3); }
 .cam.wheeling .zoom-wheel { opacity: 1; transform: none; }
 .cam.wheeling .film-info { opacity: 0; }
 
@@ -632,3 +641,6 @@ body:has(#screen-darkroom.selecting) .tabbar, body:has(.editor.on) .tabbar, body
 body.tabs .screen .scroll { padding-bottom: calc(var(--sb) + 84px); }
 /* switching tabs swaps in place, as tabs do, instead of sliding a new screen across */
 .screen.tab-swap { transition: none; box-shadow: none; }
+/* photo: the exposure scale sits inside the bottom of the picture (where the zoom buttons were), on a soft shade */
+.cam:not([data-mode="film"]) .ctl-row { top: calc(var(--vf-top) + var(--vf-h) - 54px); }
+.cam:not([data-mode="film"]).ev-open .ctl-row::before { content: ''; position: absolute; inset: -6px -30px; background: linear-gradient(transparent, rgba(0, 0, 0, .35)); pointer-events: none; }

@@ -41,7 +41,7 @@ let camera = null, caps = { zooms: [1], minZoom: 1, maxZoom: 1, flash: false, z:
 const camReady = createCamera($('vid')).then(c => {
   camera = c;
   if (c.kind === 'native') document.documentElement.classList.add('native-cam');
-  c.on('shutter', blink);
+  c.on('shutter', () => { if (performance.now() - lastBlink > 600) blink(); });
   c.on('zoom', d => { if (!wheel.active) { Z = d.z; renderZooms(); } });
   c.on('focusReset', () => { if (!focus.locked) hideFocus(); });
   c.on('state', d => { if (d.interrupted) cam.classList.add('cam-off'); else if (d.running) cam.classList.remove('cam-off'); });
@@ -89,25 +89,23 @@ function insets() { const cs = getComputedStyle(probe); return { top: parseFloat
 const L = { left: 0, top: 0, w: 0, h: 0 };
 function layout() {
   const W = innerWidth, H = innerHeight, { top, bottom } = insets(), root = document.documentElement.style;
-  // the island sits in the top inset; controls flank it at its height, the picture starts below it
-  // the top row sits just under the island (not beside it, where it crowds the screen's rounded corners)
-  const rowTop = Math.round(top >= 44 ? top - 2 : Math.max(top, 8) + 4);
-  const stageTop = rowTop + 36 + 12;
-  // The mode names sit right under a full-width 4:3 picture and the shutter row under them, wherever that
-  // leaves them; spare height goes below the shutter (as in the Camera app), never into a gap above the names.
-  // Film adds its stock row above the names, so the shutter never moves when you change mode.
-  const base = 130 + bottom + 8;
-  const modesTop = Math.round(Math.min(H - base, stageTop + W * 4 / 3 + 10));
-  root.setProperty('--panel-extra', Math.max(0, H - base - modesTop) + 'px');
-  const panelH = H - modesTop + (state.mode === 'film' ? 44 : 0);
-  const avail = H - stageTop - panelH - 10;
+  // Measured from the iOS 26 Camera app on an iPhone 15 (852 pt tall): top row centred 30 pt below the island
+  // inset, picture from 118 pt, shutter centred 56 pt below a 4:3 picture, last row 24 pt above the home bar.
+  const rowTop = Math.round(top >= 44 ? top + 12 : Math.max(top, 8) + 8);
+  const stageTop = rowTop + 36 + 11;
+  const dockC = Math.round(H - Math.max(bottom, 10) - 24);
+  const shutterC = Math.round(Math.max(dockC - 96, Math.min(dockC - 82, stageTop + W * 4 / 3 + 56)));
+  root.setProperty('--dock-c', dockC + 'px'); root.setProperty('--shutter-c', shutterC + 'px');
+  // the picture fills down to just above the shutter; on film the stock's capsule needs a row of its own there
+  const avail = shutterC - 39 - 17 - stageTop - (state.mode === 'film' ? 48 : 0);
+  const panelH = H - (shutterC - 39 - 17);
   const fit = ar => { let w = W, h = W / ar; if (h > avail) { h = avail; w = h * ar; } return [Math.round(w), Math.round(h)]; };
   let w, h, y, tall = false;
   if (state.mode === 'film') {
     const p = FORMATS[formatOf(film())].proj; [w, h] = fit(Math.min(p[0], p[1]) / Math.max(p[0], p[1]));
-    y = stageTop + Math.max(0, avail - h) * 0.45;
+    y = stageTop + Math.max(0, avail - h) * 0.5;
   } else {
-    const [bw, bh] = fit(3 / 4), by = stageTop + Math.max(0, avail - bh) * 0.5;
+    const [bw, bh] = fit(3 / 4), by = stageTop;
     if (state.aspect === '1:1') { w = bw; h = bw; y = by + (bh - bw) / 2; }
     else if (state.aspect === '16:9') { w = W; h = Math.min(H - stageTop, Math.round(W * 16 / 9)); y = stageTop; tall = y + h > H - panelH + 20; }
     else { w = bw; h = bh; y = by; }
@@ -123,6 +121,18 @@ function layout() {
 }
 addEventListener('resize', layout);
 addEventListener('pardus-insets', layout);
+
+// The chrome around the picture: the live scene, tiny and blurred, darkened by CSS (in the app, native draws it).
+(() => {
+  const c = $('vf-backdrop'), g = c.getContext('2d', { alpha: false }); c.width = 36; c.height = 64;
+  setInterval(() => {
+    if (document.documentElement.classList.contains('native-cam') || document.hidden || screen || !camera?.live) { c.classList.remove('on'); return; }
+    const src = state.mode === 'film' ? $('vf') : $('vid'), sw = src.videoWidth || src.width, sh = src.videoHeight || src.height;
+    if (!sw || !sh) return;
+    const k = Math.max(c.width / sw, c.height / sh), w = sw * k, h = sh * k;
+    try { g.drawImage(src, (c.width - w) / 2, (c.height - h) / 2, w, h); c.classList.add('on'); } catch { /* not ready */ }
+  }, 160);
+})();
 
 // the native preview sits behind the page at the viewfinder's rectangle
 let lift = 1;
@@ -295,28 +305,41 @@ function showWheel(on) {
   if (on) { wheel.active = true; cam.classList.add('wheeling'); drawWheel(); }
   else wheel.t = setTimeout(() => { wheel.active = false; cam.classList.remove('wheeling'); }, 900);
 }
+// The Camera app's dial: a large translucent disc rising from the bottom of the picture, ticks on its rim,
+// the lenses labelled with their focal length, a yellow pointer at the top and the current zoom in yellow under it.
+const WHEEL_K = 0.85;                                             // radians of dial per e-fold of zoom
 function drawWheel() {
   const el = $('zoom-wheel'), c = el.querySelector('canvas'), w = el.clientWidth, h = el.clientHeight; if (!w) return;
-  const dpr = Math.min(devicePixelRatio || 1, 3); c.width = w * dpr; c.height = h * dpr;
+  const dpr = Math.min(devicePixelRatio || 1, 3);
+  if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
   const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
-  const R = Math.max(w * 0.95, 340), cx = w / 2, cy = 34 + R, K = 0.62;      // radians per doubling of zoom... per e-fold
-  const ang = z => (Math.log(z) - Math.log(Z)) * K;
-  g.beginPath(); g.arc(cx, cy, R + 2, Math.PI * 1.5 - 0.9, Math.PI * 1.5 + 0.9); g.arc(cx, cy, R - 70, Math.PI * 1.5 + 0.9, Math.PI * 1.5 - 0.9, true); g.closePath();
-  g.fillStyle = 'rgba(0,0,0,.5)'; g.fill();
-  g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '600 12px -apple-system, system-ui, sans-serif';
-  const majors = [0.5, 1, 2, 3, 5, 10].filter(z => z >= caps.minZoom - 1e-6 && z <= caps.maxZoom + 1e-6);
-  for (let z = caps.minZoom; z <= caps.maxZoom + 1e-6; z += z < 1 ? 0.05 : z < 3 ? 0.1 : z < 6 ? 0.25 : 0.5) {
-    const a = ang(z); if (Math.abs(a) > 0.85) continue;
-    const major = majors.some(m => Math.abs(m - z) < 1e-3), x0 = cx + Math.sin(a) * R, y0 = cy - Math.cos(a) * R, len = major ? 12 : 6;
-    g.strokeStyle = major ? 'rgba(245,243,239,.95)' : 'rgba(245,243,239,.4)'; g.lineWidth = major ? 1.5 : 1;
-    g.beginPath(); g.moveTo(x0, y0); g.lineTo(cx + Math.sin(a) * (R - len), cy - Math.cos(a) * (R - len)); g.stroke();
+  const R = Math.round(w * 0.55), cx = w / 2, cy = 26 + R;          // rim 26 px below the top of the band
+  const ang = z => (Math.log(z) - Math.log(Z)) * WHEEL_K;
+  const at = (a, r) => [cx + Math.sin(a) * r, cy - Math.cos(a) * r];
+  g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.fillStyle = 'rgba(0,0,0,.42)'; g.fill();
+  // ticks: a fine scale with longer marks at the lenses
+  const lenses = caps.zooms.length ? caps.zooms : [1];
+  const step = z => (z < 1 ? 0.025 : z < 2 ? 0.05 : z < 5 ? 0.1 : 0.25);
+  g.lineCap = 'round';
+  for (let z = caps.minZoom; z <= caps.maxZoom + 1e-6; z += step(z)) {
+    const a = ang(z); if (Math.abs(a) > 1.35) continue;
+    const major = lenses.some(l => Math.abs(l - z) < 1e-3), len = major ? 15 : 7;
+    const fade = 1 - Math.max(0, Math.abs(a) - 0.9) / 0.45;
+    g.strokeStyle = `rgba(255,255,255,${((major ? 0.95 : 0.42) * fade).toFixed(3)})`; g.lineWidth = major ? 1.8 : 1;
+    const [x0, y0] = at(a, R - 4), [x1, y1] = at(a, R - 4 - len);
+    g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
   }
-  for (const m of majors) {
-    const a = ang(m); if (Math.abs(a) > 0.82) continue;
-    g.fillStyle = Math.abs(m - Z) < 0.05 ? 'rgba(242,162,58,1)' : 'rgba(245,243,239,.9)';
-    g.fillText(zfmt(m) + (m >= 1 ? '×' : ''), cx + Math.sin(a) * (R - 30), cy - Math.cos(a) * (R - 30));
+  // lens labels, set along the arc: the factor, and the focal length under it
+  for (const l of lenses) {
+    const a = ang(l); if (Math.abs(a) > 1.2 || Math.abs(l - Z) < 0.04) continue;
+    g.save(); const [x, y] = at(a, R - 36); g.translate(x, y); g.rotate(a);
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = 'rgba(255,255,255,.95)';
+    g.font = '600 17px -apple-system, system-ui, sans-serif'; g.fillText(l < 1 ? String(l) : String(Math.round(l * 10) / 10), 0, 0);
+    g.font = '500 11px -apple-system, system-ui, sans-serif'; g.fillStyle = 'rgba(255,255,255,.5)'; g.fillText(Math.round(26 * l) + 'MM', 0, 18);
+    g.restore();
   }
-  g.fillStyle = '#f2a23a'; g.fillRect(cx - 1, cy - R - 2, 2, 18);
+  // pointer and current value
+  g.fillStyle = '#f2a23a'; g.beginPath(); g.moveTo(cx - 5, cy - R - 1); g.lineTo(cx + 5, cy - R - 1); g.lineTo(cx, cy - R + 11); g.closePath(); g.fill();
   $('zoom-read').textContent = zfmt(Z) + '×';
 }
 (() => {   // drag across the chips (or hold them) to bring up the wheel
@@ -327,8 +350,8 @@ function drawWheel() {
   });
   box.addEventListener('pointermove', e => {
     if (!p) return; const dx = e.clientX - p.x;
-    if (!wheel.dragged && Math.abs(dx) > 8) { wheel.dragged = true; clearTimeout(hold); showWheel(true); }
-    if (wheel.dragged) setZoom(p.z * Math.exp(-dx / (0.62 * Math.max(innerWidth * 0.95, 340))));
+    if (!wheel.dragged && Math.abs(dx) > 5) { wheel.dragged = true; clearTimeout(hold); showWheel(true); }
+    if (wheel.dragged) setZoom(p.z * Math.exp(-dx / (WHEEL_K * Math.round($('zoom-wheel').clientWidth * 0.55 || 216))));
   });
   const end = () => { clearTimeout(hold); if (!p) return; p = null; if (wheel.dragged) { showWheel(false); setTimeout(() => { wheel.dragged = false; }, 0); } };
   box.addEventListener('pointerup', end); box.addEventListener('pointercancel', end);
@@ -358,7 +381,7 @@ function focusAt(cx, cy, lock = false) {
     if (e.target.closest('button, .zooms, .gate-msg')) return;
     ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); vfbox.setPointerCapture(e.pointerId);
     clearTimeout(lp);
-    if (ptrs.size === 2) { g = { type: 'pinch', d0: dist(), z0: Z }; showWheel(true); return; }
+    if (ptrs.size === 2) { g = { type: 'pinch', d0: dist(), z0: Z }; if (!gest) showWheel(true); return; }
     if (ptrs.size > 2) return;
     g = { type: 'pending', x0: e.clientX, y0: e.clientY, ev0: state.ev };
     lp = setTimeout(() => { if (g?.type === 'pending') { g.type = 'locked'; focusAt(g.x0, g.y0, true); } }, 600);
@@ -366,7 +389,7 @@ function focusAt(cx, cy, lock = false) {
   vfbox.addEventListener('pointermove', e => {
     if (!ptrs.has(e.pointerId) || !g) return;
     ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (g.type === 'pinch') { if (ptrs.size >= 2) setZoom(g.z0 * dist() / Math.max(1, g.d0)); return; }
+    if (g.type === 'pinch') { if (ptrs.size >= 2 && !gest) setZoom(g.z0 * dist() / Math.max(1, g.d0)); return; }
     const dx = e.clientX - g.x0, dy = e.clientY - g.y0;
     if (g.type === 'pending' && Math.hypot(dx, dy) > 10) {
       clearTimeout(lp);
@@ -396,8 +419,13 @@ function focusAt(cx, cy, lock = false) {
     g = null;
   };
   vfbox.addEventListener('pointerup', end); vfbox.addEventListener('pointercancel', end);
-  // Safari's own pinch (page zoom) would cancel ours: it is the camera's gesture here
-  for (const t of ['gesturestart', 'gesturechange']) vfbox.addEventListener(t, e => e.preventDefault(), { passive: false });
+  // Pinch to zoom. On iPhone, WebKit's own gesture events carry the pinch scale reliably (a second finger can
+  // cancel the first finger's pointer events there), so they drive zoom when they exist; pointers are the fallback.
+  // Cancelling them also stops the page itself from zooming.
+  let gest = null;
+  vfbox.addEventListener('gesturestart', e => { e.preventDefault(); clearTimeout(lp); gest = { z0: Z }; g = { type: 'pinch', d0: 1, z0: Z }; showWheel(true); }, { passive: false });
+  vfbox.addEventListener('gesturechange', e => { e.preventDefault(); if (gest) setZoom(gest.z0 * e.scale); }, { passive: false });
+  vfbox.addEventListener('gestureend', e => { e.preventDefault(); gest = null; showWheel(false); if (!ptrs.size) g = null; }, { passive: false });
 })();
 
 // ---------------------------------------------------------------- level
@@ -465,8 +493,8 @@ function setModeUI(m) {
   placeModes();
 }
 function placeModes() {
-  const b = document.querySelector(`.mode[data-mode="${shownMode}"]`), box = $('modes'); if (!b) return;
-  $('modes-track').style.transform = `translateX(${Math.round(box.clientWidth / 2 - (b.offsetLeft + b.offsetWidth / 2))}px)`;
+  const b = document.querySelector(`.mode[data-mode="${shownMode}"]`); if (!b) return;
+  const t = $('modes-track'); t.style.setProperty('--sel-x', b.offsetLeft + 'px'); t.style.setProperty('--sel-w', b.offsetWidth + 'px');
 }
 function goMode(m) {
   if (m === shownMode && (m === 'photo' || m === 'film')) return;
@@ -547,10 +575,20 @@ async function shoot() {
   const free = setTimeout(() => { shutterBusy = false; }, isNative() ? 450 : 0);
   let screenFlash = null;
   if (isNative() && state.facing === 'user' && state.flash === 'on') screenFlash = await screenFlashOn();
-  camera.capture({ flash: state.flash, aspect, mirror: state.mirror, save: !f && state.autoSave && isNative() })
-    .then(shot => addShot(shot, f))
+  if (!screenFlash && state.flash !== 'on') blink();
+  camera.capture({ flash: state.flash, aspect, mirror: state.mirror, save: !f && state.autoSave && isNative(), onThumb: t => quickThumb(t) })
+    .then(shot => idle().then(() => addShot(shot, f)))
     .catch(e => toast(String(e?.message || e || 'The photo couldn’t be taken.')))
     .finally(() => { screenFlash?.(); clearTimeout(free); shutterBusy = false; waiting--; refreshThumb(); });
+}
+// The heavy part of a shot (decode, thumbnail, database, developing) waits until the shutter animation and the
+// thumbnail pop have had their frames, so nothing on screen stutters.
+const idle = () => new Promise(r => (window.requestIdleCallback ? requestIdleCallback(() => r(), { timeout: 250 }) : setTimeout(r, 120)));
+// the camera's small preview goes straight into the thumbnail, before the full photo is even read
+function quickThumb(dataUrl) {
+  if (!dataUrl) return;
+  const im = new Image(); im.alt = ''; im.src = dataUrl;
+  im.decode().then(() => { roll.querySelector('img')?.remove(); im.className = 'in'; roll.prepend(im); roll.classList.add('has'); thumbKey = 'quick'; }).catch(() => {});
 }
 async function screenFlashOn() {
   const sf = document.createElement('div'); sf.className = 'screen-flash'; document.body.appendChild(sf);
@@ -566,7 +604,8 @@ async function shootNight(f, aspect) {
   catch (e) { toast(String(e?.message || e || 'The night photo couldn’t be taken.')); }
   finally { prog.hidden = true; shutter.classList.remove('stacking'); set(0); shutterBusy = false; }
 }
-function blink() { const fl = $('flash'); fl.classList.remove('on'); void fl.offsetWidth; fl.classList.add('on'); }
+let lastBlink = 0;
+function blink() { lastBlink = performance.now(); const fl = $('flash'); fl.classList.remove('on'); void fl.offsetWidth; fl.classList.add('on'); }
 $('file-snap').addEventListener('change', async e => {
   const file = e.target.files[0]; e.target.value = ''; if (!file) return;
   addShot({ blob: file }, state.mode === 'film' ? film() : null);
@@ -657,7 +696,7 @@ async function showThumb(req, key, make, revoke = false) {
 }
 // Your photos: the last shot full screen, with the Darkroom (every photo, projects, Studio) one tap behind it.
 // With nothing shot yet, straight to the Darkroom, where photos already on the iPhone can be added.
-roll.addEventListener('click', async () => { const list = await photos.camera(); if (list.length) openViewer(list, 0); else openScreen('darkroom'); });
+roll.addEventListener('click', () => openScreen('darkroom'));        // the last photo opens the Darkroom, your whole library
 $('vw-library').addEventListener('click', () => { openScreen('darkroom'); setTimeout(closeViewer, 60); });
 
 // ---------------------------------------------------------------- viewer
