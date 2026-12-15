@@ -32,13 +32,17 @@ jobs:
       - name: Build (unsigned)
         working-directory: ios
         run: |
-          set -o pipefail
-          xcodebuild -project Pardus.xcodeproj -scheme Pardus -configuration Release \
+          # A failed compile still leaves a resource-only Pardus.app behind, so check the result and the binary.
+          if ! xcodebuild -project Pardus.xcodeproj -scheme Pardus -configuration Release \
             -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             CURRENT_PROJECT_VERSION=${{ github.run_number }} \
-            build | tee xcodebuild.log | grep -E "error:|warning: unused|BUILD (SUCCEEDED|FAILED)" || true
-          test -d build/Build/Products/Release-iphoneos/Pardus.app
+            build > xcodebuild.log 2>&1; then
+            grep -E "error:" xcodebuild.log | sort -u
+            exit 1
+          fi
+          grep -E "warning: .*\.swift" xcodebuild.log | sort -u || true
+          test -x build/Build/Products/Release-iphoneos/Pardus.app/Pardus
 
       - name: Package .ipa
         working-directory: ios

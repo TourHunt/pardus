@@ -25,7 +25,9 @@ final class SkyCamera: NSObject, ObservableObject, AVCaptureVideoDataOutputSampl
     @Published var phase: Phase = .idle
     @Published var message = ""
     @Published var exposureText = ""
-    @Published var frames = 0, skipped = 0, darks = 0
+    @Published var frames = 0
+    @Published var skipped = 0
+    @Published var darks = 0
     @Published var stackPreview: UIImage?
     @Published var lastPhoto: Data?       // processed JPEG of the latest result, for "Develop on film"
     @Published var hasRAW = false
