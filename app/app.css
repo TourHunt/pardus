@@ -644,3 +644,9 @@ body.tabs .screen .scroll { padding-bottom: calc(var(--sb) + 84px); }
 /* photo: the exposure scale sits inside the bottom of the picture (where the zoom buttons were), on a soft shade */
 .cam:not([data-mode="film"]) .ctl-row { top: calc(var(--vf-top) + var(--vf-h) - 54px); }
 .cam:not([data-mode="film"]).ev-open .ctl-row::before { content: ''; position: absolute; inset: -6px -30px; background: linear-gradient(transparent, rgba(0, 0, 0, .35)); pointer-events: none; }
+/* filters: the suggested ones are marked, and set apart from the rest by a hairline */
+.strip button { position: relative; }
+.strip .pick { position: absolute; top: 5px; right: 5px; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 11px; color: var(--amber-ink); background: var(--amber); box-shadow: 0 1px 3px rgba(0, 0, 0, .35); }
+.strip .strip-gap { flex: none; width: 1px; align-self: stretch; margin: 6px 2px 24px; background: var(--line); }
+.film-line.one { display: flex; align-items: baseline; gap: 8px; padding: 8px 0 0; min-width: 0; }
+.film-line.one span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

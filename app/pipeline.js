@@ -2,8 +2,12 @@
 import { Developer, isIdentity, cloneAdjust } from './engine/develop.js';
 import { developFilm, developSmall, frameRect, renderer, toBlob, mixFilm } from './film.js';
 import { photos } from './store.js';
+import { applyLook, lookById } from './looks.js';
 
-export const hasEdits = e => !!(e?.film || (e?.adjust && !isIdentity(e.adjust)));
+/** The adjustments to render: the photo’s own, with its filter (a look from looks.js, if any) graded on top. */
+export const effectiveAdjust = edit => (edit?.filter && lookById(edit.filter.id) ? applyLook(edit.adjust, edit.filter) : edit?.adjust || null);
+
+export const hasEdits = e => !!(e?.film || (e?.filter && lookById(e.filter.id) && (e.filter.amount ?? 100) > 0) || (e?.adjust && !isIdentity(e.adjust)));
 /** The photo needs a full render before it can be shown or saved as edited. */
 export const needsRender = rec => !rec.render && hasEdits(rec.edit);
 
@@ -22,7 +26,7 @@ export async function thumbFor(rec, decoded = null) {
   const bmp = decoded || await createImageBitmap(rec.original);
   const s = Math.min(1, 720 / Math.max(bmp.width, bmp.height));
   let src = s < 1 ? await createImageBitmap(bmp, { resizeWidth: Math.round(bmp.width * s), resizeHeight: Math.round(bmp.height * s), resizeQuality: 'medium' }) : bmp;
-  const f = rec.edit?.film, a = rec.edit?.adjust;
+  const f = rec.edit?.film, a = effectiveAdjust(rec.edit);
   if (f) src = mixFilm(src, developSmall(src, f, 720, false), f.amount);
   let out = src;
   if (a && !isIdentity(a)) {
@@ -46,7 +50,7 @@ const near = (a, b) => Math.abs(a - b) < 2e-4;
 /** True when the only adjustment is the film format's own crop (a fresh camera shot): the film engine can crop itself. */
 export function formatCropOnly(edit, w, h) {
   const a = edit?.adjust, f = edit?.film;
-  if (!f || !a?.crop || (f.amount != null && f.amount < 100)) return false;
+  if (!f || !a?.crop || (f.amount != null && f.amount < 100) || edit?.filter) return false;
   const rest = cloneAdjust({ ...a, crop: null });
   if (!isIdentity(rest)) return false;
   const r = frameRect(f, w, h);
@@ -56,7 +60,7 @@ export function formatCropOnly(edit, w, h) {
 /** Render a photo record (or {original, edit}) to a canvas. `src` may pass an already-decoded original. */
 export async function renderRecord(rec, { src = null, maxLong = 4096, onProgress } = {}) {
   const bmp = src || await createImageBitmap(rec.original);
-  const film = rec.edit?.film || null, adj = rec.edit?.adjust || null;
+  const film = rec.edit?.film || null, adj = effectiveAdjust(rec.edit);
   const prog = (a, b) => p => onProgress?.(a + (b - a) * p);
   if (film && formatCropOnly(rec.edit, bmp.width, bmp.height)) return developFilm(bmp, film, { maxLong, crop: true, onProgress: prog(0, 1) });
   const needAdjust = adj && !isIdentity(adj);

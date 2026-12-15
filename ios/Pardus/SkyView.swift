@@ -8,6 +8,7 @@ struct SkyView: View {
     @StateObject private var cam: SkyCamera
     @State private var frameChoice = 120
     @State private var showStack = true
+    @State private var pinchStart: Double?
 
     init(mode: SkyMode, onClose: @escaping (String?) -> Void) {
         self.mode = mode
@@ -27,6 +28,15 @@ struct SkyView: View {
                     }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .contentShape(Rectangle())
+                .gesture(MagnificationGesture()
+                    .onChanged { v in
+                        guard mode == .moon else { return }
+                        let z0 = pinchStart ?? cam.zoom; if pinchStart == nil { pinchStart = z0 }
+                        cam.zoom = min(max(z0 * Double(v), 1), 25)
+                    }
+                    .onEnded { _ in pinchStart = nil })
+                .overlay(alignment: .bottom) { if mode == .moon { zoomChips.padding(.bottom, 34) } }
                 .padding(.horizontal, 12)
                 .overlay(alignment: .bottomLeading) {
                     Text(cam.exposureText)
@@ -70,6 +80,24 @@ struct SkyView: View {
         }
         .padding(16)
         .background(Color.coat2.ignoresSafeArea(edges: .bottom))
+    }
+
+    /// The Moon's lenses, as the Camera app shows them: the current one in amber with its exact value.
+    private var zoomChips: some View {
+        HStack(spacing: 6) {
+            ForEach(SkyCamera.moonZooms, id: \.self) { z in
+                let active = SkyCamera.moonZooms.last(where: { cam.zoom >= $0 - 0.01 }) == z
+                Button { cam.zoom = z } label: {
+                    Text(active ? String(format: cam.zoom < 10 ? "%.1f×" : "%.0f×", cam.zoom) : String(format: "%.0f", z))
+                        .font(.system(size: 12, weight: .semibold)).monospacedDigit()
+                        .foregroundColor(active ? .amber : .ink)
+                        .frame(minWidth: 36, minHeight: 36)
+                        .background(Circle().fill(Color.black.opacity(0.45)))
+                }
+            }
+        }
+        .padding(4)
+        .background(Capsule().fill(Color.black.opacity(0.25)))
     }
 
     private var moonControls: some View {

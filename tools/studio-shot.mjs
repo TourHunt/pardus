@@ -81,6 +81,9 @@ await click('[data-p="add"]'); await W(1500);
 await click('[data-tab="style"]'); await W(300);
 await page.evaluate(() => { const set = (k, v) => { const i = document.querySelector(`[data-sl="${k}"]`); i.value = v; i.dispatchEvent(new Event('input')); i.dispatchEvent(new Event('change')); }; set('margin', 0.04); set('gap', 0.024); set('radius', 0.016); });
 await click('[data-bg="#f3eee4"]'); await W(900); await snap('style');
+// a filter for the whole post: every photo re-renders through it; then back to none
+await click('[data-filter="noir"]'); await W(6000); await snap('post-filter');
+await click('[data-filter="none"]'); await W(4000);
 
 // text
 await click('[data-tab="text"]'); await W(300); await snap('text-tab');

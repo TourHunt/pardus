@@ -4,15 +4,16 @@
 import { Developer, HUES, ZONES, DEFAULT_ADJUST, cloneAdjust, isIdentity, curveLUT, geometry, analyze } from './engine/develop.js';
 import { FORMATS, ORDER, LIGHTS, FILM_DEFAULT, stockOf, formatOf, filmLines, developFilm, developSmall, frameRect, cover, toBlob, renderer, mixFilm } from './film.js';
 import { photos, projects, blobURL } from './store.js';
-import { finalBlob, thumbFor } from './pipeline.js';
+import { finalBlob, thumbFor, effectiveAdjust } from './pipeline.js';
+import { LOOKS, lookById, applyLook, analyse as measure, suggest } from './looks.js';
 import { loadPublished } from './camera.js';
 import { $, native, nativeCall, nativeInfo, sleep, frame, haptic, toast, actionSheet, askText, saveToPhotos, fileName, esc, edgeSwipe } from './ui.js';
 
 const ic = (id, cls = 'i') => `<svg class="${cls}" aria-hidden="true"><use href="#${id}"/></svg>`;
 const GEO = ['rot90', 'flipH', 'angle', 'crop'];
-const lookOf = edit => ({ film: edit?.film ? { ...edit.film } : null, adjust: Object.fromEntries(Object.entries(cloneAdjust(edit?.adjust || {})).filter(([k]) => !GEO.includes(k))) });
-const withLook = (edit, look) => ({ film: look.film ? { ...look.film } : null, adjust: { ...cloneAdjust(look.adjust), ...Object.fromEntries(GEO.map(k => [k, cloneAdjust(edit?.adjust || {})[k]])) } });
-const editLabel = edit => (edit?.film ? stockOf(edit.film.stock).name : edit?.adjust && !isIdentity(edit.adjust) ? 'Edited' : 'Original');
+const lookOf = edit => ({ film: edit?.film ? { ...edit.film } : null, filter: edit?.filter ? { ...edit.filter } : null, adjust: Object.fromEntries(Object.entries(cloneAdjust(edit?.adjust || {})).filter(([k]) => !GEO.includes(k))) });
+const withLook = (edit, look) => ({ film: look.film ? { ...look.film } : null, filter: look.filter ? { ...look.filter } : null, adjust: { ...cloneAdjust(look.adjust), ...Object.fromEntries(GEO.map(k => [k, cloneAdjust(edit?.adjust || {})[k]])) } });
+const editLabel = edit => (edit?.film ? stockOf(edit.film.stock).name : edit?.filter && lookById(edit.filter.id) ? lookById(edit.filter.id).name : edit?.adjust && !isIdentity(edit.adjust) ? 'Edited' : 'Original');
 const count = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 let clipboard = (() => { try { return JSON.parse(localStorage.getItem('pardus.clip')); } catch { return null; } })();
 const presets = {
@@ -318,7 +319,7 @@ export class Darkroom {
         if (!edit) return this.render();
         const look = lookOf(edit);
         await projects.put({ ...project, look });
-        const a = await actionSheet({ title: 'Apply this look?', message: `Every photo in ${project.name} gets the same film and adjustments. Crops stay as they are.`, actions: [{ label: `Apply to ${count(list.length, 'Photo')}`, value: 'all' }, { label: 'Save Look Only', value: 'save' }] });
+        const a = await actionSheet({ title: 'Apply this look?', message: `Every photo in ${project.name} gets the same film, filter and adjustments. Crops stay as they are.`, actions: [{ label: `Apply to ${count(list.length, 'Photo')}`, value: 'all' }, { label: 'Save Look Only', value: 'save' }] });
         if (a === 'all') await this.applyEdits(await Promise.all(list.map(p => photos.get(p.id))), e => withLook(e, look));
         else this.render();
       },
@@ -342,7 +343,7 @@ export class Darkroom {
 }
 
 // ======================================================================================== editor
-const TOOLS = [['film', 'Film', 'i-film'], ['light', 'Light', 'i-light'], ['color', 'Color', 'i-color'], ['effects', 'Effects', 'i-effects'], ['detail', 'Detail', 'i-detail'], ['crop', 'Crop', 'i-crop']];
+const TOOLS = [['film', 'Film', 'i-film'], ['filters', 'Filters', 'i-filters'], ['light', 'Light', 'i-light'], ['color', 'Color', 'i-color'], ['effects', 'Effects', 'i-effects'], ['detail', 'Detail', 'i-detail'], ['crop', 'Crop', 'i-crop']];
 const pm = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v);
 const SL = {
   exposure: ['Exposure', -5, 5, 0.05, v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(2)],
@@ -439,7 +440,7 @@ class Editor {
     this.rec = rec; this.onDone = onDone; this.lookMode = !!look; this.on = true;
     this.el.classList.remove('peek'); this.resetZoom?.();
     const start = look ? withLook(rec.edit, look) : rec.edit || {};
-    this.state = { film: start.film ? { ...start.film } : null, adjust: cloneAdjust(start.adjust || {}) };
+    this.state = { film: start.film ? { ...start.film } : null, filter: start.filter ? { ...start.filter } : null, adjust: cloneAdjust(start.adjust || {}) };
     this.hist = [JSON.stringify(this.state)]; this.hi = 0;
     this.tool = this.state.film || this.lookMode ? 'film' : 'light'; this.hue = 'red'; this.curveCh = 'rgb'; this.showCurve = false; this.aspect = 'free';
     this.el.querySelector('.ed-done').textContent = look ? 'Next' : 'Done';
@@ -453,7 +454,7 @@ class Editor {
     const k = 420 / Math.min(this.src.width, this.src.height);     // short edge ≥ 420 so portrait strip tiles stay sharp
     this.small = await createImageBitmap(this.src, { resizeWidth: Math.round(this.src.width * k), resizeHeight: Math.round(this.src.height * k), resizeQuality: 'high' });
     if (!this.dev) this.dev = new Developer(this.canvas, { colorSpace: renderer().p3 ? 'display-p3' : 'srgb' });
-    this.baseKey = null; this.devKey = null; this.filmDev = null; this.filmStrip = null; this.analysis = null; this.zone = 'shadows';
+    this.baseKey = null; this.devKey = null; this.filmDev = null; this.filmStrip = null; this.analysis = null; this.lookStrip = null; this.ranked = null; this.zone = 'shadows';
     await this.ensureBase();
     this.panel(); this.draw(); this.busy(false);
   }
@@ -478,7 +479,7 @@ class Editor {
     this.close(); this.onDone?.(null);
   }
   async done() {
-    const edit = { film: this.state.film, adjust: isIdentity(this.state.adjust) ? null : this.state.adjust };
+    const edit = { film: this.state.film, filter: this.state.filter, adjust: isIdentity(this.state.adjust) ? null : this.state.adjust };
     if (this.lookMode) { this.close(); return this.onDone?.(edit); }
     if (this.dirty()) {
       const thumb = await this.thumbFromPreview();
@@ -488,7 +489,7 @@ class Editor {
     this.close(); this.onDone?.(edit);
   }
   async thumbFromPreview() {
-    this.dev.render(this.state.adjust, { longEdge: 360 });
+    this.dev.render(effectiveAdjust(this.state), { longEdge: 360 });
     const c = document.createElement('canvas'); c.width = this.canvas.width; c.height = this.canvas.height;
     c.getContext('2d').drawImage(this.canvas, 0, 0);
     this.draw();
@@ -527,6 +528,7 @@ class Editor {
       this.devKey = devKey; this.filmDev = d;
     }
     const base = f ? mixFilm(this.src, this.filmDev, f.amount) : this.src;
+    this.lookStrip = null; this.ranked = null;
     this.base = base; this.dev.setInput(base); this.analysis = null; this.busy(false);
   }
   draw(fast = false) {
@@ -534,7 +536,7 @@ class Editor {
     cancelAnimationFrame(this.raf);
     this.raf = requestAnimationFrame(() => {
       const crop = this.tool === 'crop';
-      const { W, H } = this.dev.render(this.state.adjust, { longEdge: fast ? 1100 : 1800, ignoreCrop: crop });
+      const { W, H } = this.dev.render(effectiveAdjust(this.state), { longEdge: fast ? 1100 : 1800, ignoreCrop: crop });
       this.fit(this.canvas, W, H);
       if (crop) this.cropUI(); else this.cropLayer.innerHTML = '';
       if (!fast && this.tool === 'light') this.histogram();
@@ -579,9 +581,10 @@ class Editor {
   panel() {
     this.el.querySelectorAll('[data-tool]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tool === this.tool)));
     this.histUI();
-    const b = this.body; b.classList.toggle('flush', this.tool === 'film'); b.scrollTop = 0;
+    const b = this.body; b.classList.toggle('flush', this.tool === 'film' || this.tool === 'filters'); b.scrollTop = 0;
     const a = this.state.adjust, sl = keys => keys.map(k => this.sliderHTML(k)).join('');
     if (this.tool === 'film') b.innerHTML = this.filmPanel();
+    if (this.tool === 'filters') b.innerHTML = this.filtersPanel();
     if (this.tool === 'light') b.innerHTML = `<div class="ed-sub"><button class="chip" data-x="auto">${ic('i-auto')}Auto</button><button class="chip" data-x="curve" aria-pressed="${this.showCurve}">${ic('i-curve')}Curve</button></div>
       ${this.showCurve ? this.curveHTML() : '<canvas class="hist" aria-hidden="true"></canvas>'}${sl(['exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks'])}`;
     if (this.tool === 'color') b.innerHTML = `<div class="lr-head">White balance</div>${sl(['temp', 'tint'])}<div class="lr-head">Presence</div>${sl(['vibrance', 'saturation'])}
@@ -616,6 +619,39 @@ class Editor {
       ${this.sliderHTML('film.ev')}${this.sliderHTML('film.grain')}${this.sliderHTML('film.halation')}${this.sliderHTML('film.lens')}${this.sliderHTML('film.age')}
       <div class="ed-sub" style="padding-top:8px"><button class="chip" data-x="frame">${ic('i-crop')}Crop to film frame</button></div></div>`;
   }
+  // Filters: graded looks on top of the film and the edits. The ones that suit this photo come first, marked, with
+  // the reason; the rest follow. The amount slider blends the chosen one in.
+  filtersPanel() {
+    this.ranked ??= suggest(measure(this.base));
+    const top = this.ranked.slice(0, 3), cur = this.state.filter, rest = LOOKS.filter(l => !top.some(t => t.id === l.id));
+    const tile = (id, name, tag = '') => `<button data-look="${id}" aria-pressed="${(cur?.id || 'none') === id}"><canvas width="148" height="196" data-lookstrip="${id}"></canvas><span>${esc(name)}</span>${tag}</button>`;
+    const strip = `<div class="strip" role="radiogroup" aria-label="Filters">
+      <button data-look="none" aria-pressed="${!cur}"><span class="none">${ic('i-close')}</span><span>None</span></button>
+      ${top.map(t => tile(t.id, t.name, '<i class="pick" aria-label="Suggested">✦</i>')).join('')}<i class="strip-gap" aria-hidden="true"></i>
+      ${rest.map(l => tile(l.id, l.name)).join('')}</div>`;
+    const why = cur ? this.ranked.find(r => r.id === cur.id)?.why : '';
+    const info = cur ? `<div class="ed-film-opts"><div class="film-line one"><b>${esc(lookById(cur.id).name)}</b>${why ? `<span>${esc(why)}</span>` : ''}</div>${this.sliderHTML('filter.amount')}</div>`
+      : `<p class="footnote" style="padding:6px 18px">✦ Suggested for this photo: ${top.map(t => `<b>${esc(t.name)}</b>`).join(', ')}. ${esc(top[0].why)}.</p>`;
+    return strip + info;
+  }
+  async paintLooks() {
+    const job = this.lookJob = (this.lookJob || 0) + 1;
+    this.lookStrip ??= new Map();
+    if (!this.lookDev) this.lookDev = new Developer(document.createElement('canvas'), { colorSpace: renderer().p3 ? 'display-p3' : 'srgb' });
+    let input = null;
+    for (const c of this.body.querySelectorAll('[data-lookstrip]')) {
+      if (job !== this.lookJob || !this.on) return;
+      const id = c.dataset.lookstrip;
+      let img = this.lookStrip.get(id);
+      if (!img) {
+        if (!input) { input = this.base; this.lookDev.setInput(input === this.src ? this.small : input); }
+        this.lookDev.render(applyLook(this.state.adjust, { id, amount: 100 }), { longEdge: 300 });
+        img = document.createElement('canvas'); img.width = this.lookDev.canvas.width; img.height = this.lookDev.canvas.height;
+        img.getContext('2d').drawImage(this.lookDev.canvas, 0, 0); this.lookStrip.set(id, img); await frame();
+      }
+      cover(c, img);
+    }
+  }
   async paintStrip() {
     const job = this.stripJob = (this.stripJob || 0) + 1;
     this.filmStrip ??= new Map();
@@ -631,6 +667,7 @@ class Editor {
   // value access: 'exposure', 'hsl.red.h', 'film.grain'
   get(k) {
     const p = k.split('.');
+    if (p[0] === 'filter') return this.state.filter?.amount ?? 100;
     if (p[0] === 'film') { const f = this.state.film; return p[1] === 'age' ? (f.age ?? stockOf(f.stock).defaultAge ?? 0) : p[1] === 'amount' ? (f.amount ?? 100) : f[p[1]]; }
     if (p[0] === 'grade') return this.state.adjust.grade[p[1]][p[2]];
     if (p[0] === 'hsl') return this.state.adjust.hsl[p[1]][p[2]];
@@ -638,7 +675,8 @@ class Editor {
   }
   set(k, v) {
     const p = k.split('.');
-    if (p[0] === 'film') this.state.film[p[1]] = v;
+    if (p[0] === 'filter') { if (this.state.filter) this.state.filter.amount = v; }
+    else if (p[0] === 'film') this.state.film[p[1]] = v;
     else if (p[0] === 'hsl') this.state.adjust.hsl[p[1]][p[2]] = v;
     else if (p[0] === 'grade') this.state.adjust.grade[p[1]][p[2]] = v;
     else this.state.adjust[k] = v;
@@ -647,6 +685,7 @@ class Editor {
     const p = k.split('.');
     if (p[0] === 'hsl') return [{ h: 'Hue', s: 'Saturation', l: 'Luminance' }[p[2]], -100, 100, 1, pm, 0];
     if (p[0] === 'grade') return ['Luminance', -100, 100, 1, pm, 0];
+    if (p[0] === 'filter') return ['Amount', 0, 100, 1, v => String(Math.round(v)), 100];
     if (p[0] === 'film') return ({
       amount: ['Amount', 0, 100, 1, v => String(Math.round(v)), 100],
       ev: ['Film exposure', -3, 3, 1 / 3, v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(1), 0], grain: ['Film grain', 0, 2, 0.1, v => v.toFixed(1) + '×', 1],
@@ -672,6 +711,10 @@ class Editor {
     b.querySelectorAll('[data-fset]').forEach(x => x.addEventListener('click', async () => {
       const k = x.dataset.fset; this.state.film[k] = k === 'push' ? +x.dataset.v : x.dataset.v; haptic('select');
       await this.ensureBase(); this.commit(); const sc = b.querySelector('.strip').scrollLeft; this.panel(); b.querySelector('.strip').scrollLeft = sc; this.draw();
+    }));
+    b.querySelectorAll('[data-look]').forEach(x => x.addEventListener('click', () => {
+      const id = x.dataset.look; this.state.filter = id === 'none' ? null : { id, amount: this.state.filter?.amount ?? 80 };
+      haptic('select'); this.commit(); const sc = b.querySelector('.strip').scrollLeft; this.panel(); b.querySelector('.strip').scrollLeft = sc; this.draw();
     }));
     b.querySelectorAll('[data-hue]').forEach(x => x.addEventListener('click', () => { this.hue = x.dataset.hue; haptic('select'); this.panel(); }));
     b.querySelectorAll('[data-zone]').forEach(x => x.addEventListener('click', () => { this.zone = x.dataset.zone; haptic('select'); const sc = b.scrollTop; this.panel(); b.scrollTop = sc; }));
@@ -699,6 +742,7 @@ class Editor {
     };
     b.querySelectorAll('[data-x]').forEach(x => x.addEventListener('click', () => act[x.dataset.x]?.()));
     if (this.tool === 'film') this.paintStrip();
+    if (this.tool === 'filters') this.paintLooks();
     if (this.showCurve && this.tool === 'light') this.wireCurve();
   }
   // Lightroom-style slider: relative drag (fine control), fill from the default, double-tap resets

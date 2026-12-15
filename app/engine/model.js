@@ -166,7 +166,9 @@ function grainParams(st, o, pushGamma) {
   // Datasheet RMS granularity is sigma_D x1000 at net density 1.0 through a 48 um diameter aperture.
   const A48 = Math.PI * 24 * 24;
   const pushGrain = 1 + 0.2 * Math.max(0, o.push);
-  return { rms: st.rms.map(r => (r / 1000) * pushGrain * o.grain), A48, cloudUm: st.bw ? 0.9 : 1.6 };
+  // Visible grain is clumps of dye clouds (or silver), ~4–7 um, not the ~1–2 um clouds themselves; the layers of a
+  // colour film are largely co-located, so ~75% of their fluctuation is shared (it reads as luminance grain).
+  return { rms: st.rms.map(r => (r / 1000) * pushGrain * o.grain), A48, clumpUm: st.bw ? 4 : 6, corr: st.bw ? 1 : 0.75 };
 }
 
 // ---- reference per-pixel functions -------------------------------------------------------------

@@ -128,24 +128,29 @@ uniform float uDither;
 
 uint hash(uvec3 x){ x = x*1664525u + 1013904223u; x.x += x.y*x.z; x.y += x.z*x.x; x.z += x.x*x.y; x ^= x>>16u; x.x += x.y*x.z; x.y += x.z*x.x; x.z += x.x*x.y; return x.x ^ x.y ^ x.z; }
 float u01(uvec3 x){ return (float(hash(x) >> 8u) + .5) / 16777216.; }
-vec3 gauss3(ivec2 p){
+vec4 gauss4(ivec2 p){
   uvec3 k = uvec3(uvec2(p + 32768), uint(uSeed));
   float a = u01(k), b = u01(k + uvec3(0u,0u,7919u)), c = u01(k + uvec3(0u,0u,15887u)), d = u01(k + uvec3(0u,0u,23753u));
   float r1 = sqrt(-2.*log(a)), r2 = sqrt(-2.*log(c));
-  return vec3(r1*cos(6.2831853*b), r1*sin(6.2831853*b), r2*cos(6.2831853*d));
+  return vec4(r1*cos(6.2831853*b), r1*sin(6.2831853*b), r2*cos(6.2831853*d), r2*sin(6.2831853*d));
 }
+// Grain as the eye sees it: soft clumps of dye clouds, not pixels. Unit-variance Gaussian-correlated noise with
+// correlation radius uGrainR px (at least ~0.8 px, so it is never single-pixel speckle), made by sparse convolution
+// on a lattice that scales with the radius (constant cost, no truncation at large radii). The three layers sit on
+// top of one another in the emulsion and are seen through the same blur, so their grain is largely shared: most
+// of it reads as brightness texture, with only a faint colour component, as on real colour film.
+uniform float uGrainCorr;
 vec3 grainNoise(){
-  ivec2 p = ivec2(floor(gpx()));
-  if (uGrainR < .35) return gauss3(p);
-  // Gaussian-correlated noise at dye-cloud scale, renormalised to unit variance.
-  int R = int(min(ceil(uGrainR*2.), 4.));
-  vec3 acc = vec3(0.); float w2 = 0.;
-  for (int j = -4; j <= 4; j++) for (int i = -4; i <= 4; i++) {
-    if (abs(i) > R || abs(j) > R) continue;
-    float w = exp(-.5*float(i*i+j*j)/(uGrainR*uGrainR));
-    acc += w*gauss3(p + ivec2(i,j)); w2 += w*w;
+  float r = max(uGrainR, .8), k = max(1., r / 1.1), rr = r / k;
+  vec2 q = gpx() / k; ivec2 b = ivec2(floor(q));
+  vec4 acc = vec4(0.); float w2 = 0.;
+  for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) {
+    vec2 d = q - (vec2(b + ivec2(i, j)) + .5);
+    float w = exp(-.5 * dot(d, d) / (rr * rr));
+    acc += w * gauss4(b + ivec2(i, j)); w2 += w * w;
   }
-  return acc / sqrt(w2);
+  acc /= sqrt(max(w2, 1e-6));
+  return sqrt(uGrainCorr) * acc.www + sqrt(1. - uGrainCorr) * acc.xyz;
 }
 void main(){
   ivec2 tc = ivec2(gl_FragCoord.xy);
@@ -299,9 +304,11 @@ export class FilmRenderer {
     const sigma = sigFilm.map(s => Math.sqrt(s * s + sigLens * sigLens));
     const edgeGrow = 1 + (lens.edgeBlur - 1) * lensAmt * (sigLens / Math.max(...sigma));
     const edgeSig = 12 / umPerPx; // DIR inhibitor diffusion, ~12 um
-    const grainR = P.grain.cloudUm / umPerPx;
-    const aPx = umPerPx * umPerPx, aCloud = Math.PI * P.grain.cloudUm ** 2 / 4;
-    const grainSig = P.grain.rms.map(r => r * Math.sqrt(P.grain.A48 / Math.max(aPx, aCloud)));
+    // Selwyn: sigma^2 x area is constant, so the datasheet RMS (48 um aperture) sets the per-pixel sigma once the
+    // grain's correlation area is known: 4*pi*r^2 for this Gaussian field, or the pixel itself if that is larger.
+    const grainR = P.grain.clumpUm / umPerPx;
+    const aPx = umPerPx * umPerPx, aClump = 4 * Math.PI * P.grain.clumpUm ** 2;
+    const grainSig = P.grain.rms.map(r => r * Math.sqrt(P.grain.A48 / Math.max(aPx, aClump)));
 
     // ---- halation: drive at low resolution over the full frame, blurred wide --------------------
     const hs = Math.max(1, Math.round(W / 512));
@@ -403,7 +410,7 @@ export class FilmRenderer {
   #finalUniforms(a, P, grainSig, grainR, seed) {
     a.m3('uInter', P.interimage); a.f('uEdge', P.edge);
     a.v3('uDmin', P.curves.map(c => c.dmin)); a.v3('uSpan', P.curves.map(c => c.span));
-    a.v3('uGrain', grainSig); a.f('uGrainR', grainR); a.f('uBW', P.bw ? 1 : 0); a.f('uSeed', seed);
+    a.v3('uGrain', grainSig); a.f('uGrainR', grainR); a.f('uGrainCorr', P.grain.corr ?? 0.75); a.f('uBW', P.bw ? 1 : 0); a.f('uSeed', seed);
     const dye = [], view = [];
     for (let i = 0; i < S.NL; i++) {
       dye.push(P.dyes[0][i] * P.fade[0], P.dyes[1][i] * P.fade[1], P.dyes[2][i] * P.fade[2], P.base[i]);

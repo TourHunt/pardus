@@ -200,3 +200,5 @@
 .st-style-txt b { font-size: 16px; font-weight: 600; }
 .st-style-txt span { font-size: 13px; line-height: 1.35; color: var(--ink2); }
 @media (prefers-reduced-motion: reduce) { .st-start, .st-start-box { transition: none; } }
+.st-pick { font-style: normal; font-size: 10px; color: var(--amber); margin-right: 2px; }
+.chip[aria-pressed="true"] .st-pick { color: var(--amber-ink); }

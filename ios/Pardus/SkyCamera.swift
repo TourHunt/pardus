@@ -36,6 +36,10 @@ final class SkyCamera: NSObject, ObservableObject, AVCaptureVideoDataOutputSampl
     @Published var moonBias: Double = 0 { didSet { queue.async { self.applyMoonExposure() } } }
     @Published var iso: Float = 1600 { didSet { queue.async { self.applyStarExposure() } } }
     @Published var focus: Float = 1.0 { didSet { queue.async { self.applyFocus() } } }
+    /// Moon zoom, 1×–25× of the main camera. Up to 2× is a native crop of the 48 MP sensor; beyond that it is a
+    /// digital enlargement (useful to frame the Moon; it adds no detail). The RAW, if kept, is always the full frame.
+    @Published var zoom: Double = 2 { didSet { queue.async { self.applyZoom() } } }
+    static let moonZooms: [Double] = [1, 2, 5, 10, 25]
     var targetFrames = 120
     let darkTarget = 10
 
@@ -84,7 +88,7 @@ final class SkyCamera: NSObject, ObservableObject, AVCaptureVideoDataOutputSampl
                 return ma < mb
             }
             if let best { dev.activeFormat = best }
-            dev.videoZoomFactor = min(2.0, dev.activeFormat.videoMaxZoomFactor)
+            dev.videoZoomFactor = CGFloat(min(zoom, Double(dev.activeFormat.videoMaxZoomFactor)))
             if dev.isFocusPointOfInterestSupported { dev.focusPointOfInterest = CGPoint(x: 0.5, y: 0.5) }
             if dev.isFocusModeSupported(.continuousAutoFocus) { dev.focusMode = .continuousAutoFocus }
             ui { self.hasRAW = !self.photoOut.availableRawPhotoPixelFormatTypes.filter { AVCapturePhotoOutput.isBayerRAWPixelFormat($0) }.isEmpty }
@@ -119,6 +123,14 @@ final class SkyCamera: NSObject, ObservableObject, AVCaptureVideoDataOutputSampl
         if locked { f(d); return }
         guard (try? d.lockForConfiguration()) != nil else { return }
         f(d); d.unlockForConfiguration()
+    }
+
+    private func applyZoom() {
+        guard mode == .moon else { return }
+        withDevice(locked: false) { d in
+            let z = CGFloat(min(max(zoom, 1), Double(d.activeFormat.videoMaxZoomFactor)))
+            if abs(d.videoZoomFactor - z) > 0.01 { d.ramp(toVideoZoomFactor: z, withRate: 12) }
+        }
     }
 
     private func applyMoonExposure(locked: Bool = false) {

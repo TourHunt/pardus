@@ -7,7 +7,8 @@
 // A photo's crop is a zoom (1 = just covers its frame) and the image point (cx, cy) that sits at the frame's centre.
 import { photos, posts, blobURL } from './store.js';
 import { thumbBlob, toBlob } from './film.js';
-import { needsRender, finalBlob } from './pipeline.js';
+import { needsRender, finalBlob, renderRecord } from './pipeline.js';
+import { LOOKS, lookById, analyse, suggest } from './looks.js';
 import { loadPublished } from './camera.js';
 import { native, nativeCall, haptic, toast, actionSheet, saveToPhotos, saveVideoToPhotos, fileName, esc, sleep, when, sheetGestures, edgeSwipe } from './ui.js';
 
@@ -478,6 +479,7 @@ export class Studio {
     if (this.sel && !this.find(this.sel)) this.sel = null;
     this.swap = null; this.rebuildTrack(); this.panel(); this.histUI(); this.saveSoon();
     for (const pid of pidsOf(this.doc)) this.load(pid);
+    this.refilterAll();
   }
   histUI() {
     const u = this.ed.querySelector('[data-a="undo"]'), r = this.ed.querySelector('[data-a="redo"]');
@@ -506,7 +508,8 @@ export class Studio {
       const r = await photos.get(pid); if (!r) return null;
       const bmp = await decode(r.render || r.original, EDIT_LONG);
       if (!this.editing) { bmp.close?.(); return null; }
-      const im = { bmp }; this.imgs.set(pid, im); this.requestDraw(true);
+      const im = { bmp, key: '' }; this.imgs.set(pid, im); this.requestDraw(true);
+      if (this.filterKey()) { this.refilter(pid, im, r); return im; }
       // a photo edited in the darkroom but never developed: develop it in the background, then swap it in
       if (needsRender(r)) {
         this.devQ = this.devQ.then(async () => {
@@ -521,6 +524,34 @@ export class Studio {
     this.loading.set(pid, p); return p;
   }
   imgOf(pid) { return this.imgs.get(pid) || null; }
+
+  // A filter for the whole post: every photo is re-rendered with it on top of its own film and edits (one at a
+  // time, in the background), so the editor shows exactly what the export will be.
+  filterKey(d = this.doc) { const f = d?.filter; return f && lookById(f.id) ? f.id + ':' + Math.round(f.amount ?? 100) : ''; }
+  refilter(pid, im, rec = null) {
+    const key = this.filterKey();
+    this.devQ = this.devQ.then(async () => {
+      if (!this.editing || this.imgs.get(pid) !== im || key !== this.filterKey() || im.key === key) return;
+      const r = rec || await photos.get(pid); if (!r) return;
+      const c = await renderRecord(key ? { ...r, edit: { ...(r.edit || {}), filter: { ...this.doc.filter } } } : r, { maxLong: EDIT_LONG });
+      const nb = await createImageBitmap(c);
+      if (!this.editing || this.imgs.get(pid) !== im || key !== this.filterKey()) { nb.close?.(); return; }
+      im.bmp.close?.(); im.bmp = nb; im.key = key; this.requestDraw(true);
+    }).catch(() => {});
+  }
+  suggestFor(pid) {
+    this.picks = { pid, ids: [] };
+    const im = this.imgs.get(pid);
+    (async () => {
+      let src = im?.bmp;
+      if (!src) { const r = await photos.get(pid); if (!r) return; src = await createImageBitmap(r.thumb || r.render || r.original); }
+      const ids = suggest(analyse(src)).slice(0, 3).map(x => x.id);
+      if (this.picks?.pid !== pid) return;
+      this.picks = { pid, ids };
+      if (this.editing && this.tab === 'style' && !this.sel) this.panel();
+    })().catch(() => {});
+  }
+  refilterAll() { for (const [pid, im] of this.imgs) this.refilter(pid, im); }
 
   // ------------------------------------------------------------------ editor UI
   buildEditor() {
@@ -807,8 +838,14 @@ export class Studio {
       <p class="st-note">Drag text to move it. Pinch or use the corner to resize.</p>`;
   }
   styleBody() {
-    const d = this.doc;
-    return `<div class="st-cap">Background</div>${this.swatches('bg', d.bg)}
+    const d = this.doc, f = d.filter && lookById(d.filter.id) ? d.filter : null;
+    // suggestions come from the post's first photo (see looks.js for the criteria); they lead the row, marked
+    const first = pidsOf(d)[0], picks = this.picks?.pid === first ? this.picks.ids : [];
+    if (first != null && this.picks?.pid !== first) this.suggestFor(first);
+    const order = [...picks, ...LOOKS.map(l => l.id).filter(id => !picks.includes(id))];
+    const filters = `<div class="st-cap">Filter for the whole post</div><div class="st-tiles st-fontrow">${[['none', 'None'], ...order.map(id => [id, lookById(id).name])].map(([id, n]) => `<button class="chip" data-filter="${id}" aria-pressed="${(f?.id || 'none') === id}">${picks.includes(id) ? '<i class="st-pick" aria-label="Suggested">✦</i>' : ''}${esc(n)}</button>`).join('')}</div>
+      ${f ? this.slider('filterAmount', 'Amount', 0, 100, 1, f.amount ?? 100, v => String(Math.round(v)), true) : ''}`;
+    return `${filters}<div class="st-cap">Background</div>${this.swatches('bg', d.bg)}
       ${this.slider('margin', 'Border', 0, 0.1, 0.002, d.margin, v => Math.round(v * 1080) + ' px', true)}
       ${this.slider('gap', 'Spacing', 0, 0.06, 0.002, d.gap, v => Math.round(v * 1080) + ' px', true)}
       ${this.slider('radius', 'Corners', 0, 0.08, 0.002, d.radius, v => Math.round(v * 1080) + ' px', true)}`;
@@ -876,11 +913,16 @@ export class Studio {
         const v = +x.value; x.style.setProperty('--p', ((v - x.min) / (x.max - x.min)) * 100 + '%');
         if (k === 'zoom') { e.ph.z = v; const im = this.imgOf(e.ph.pid); if (im) clampCrop(e.ph, cellBox(d, e), im.bmp.width, im.bmp.height); out.textContent = v.toFixed(2) + '×'; }
         else if (k === 'rot') { e.rot = (v * Math.PI) / 180; out.textContent = (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v) + '°'; }
+        else if (k === 'filterAmount') { d.filter.amount = v; out.textContent = String(Math.round(v)); return; }
         else { d[k] = v; out.textContent = Math.round(v * 1080) + ' px'; }
         this.requestDraw(true);
       };
-      x.addEventListener('input', set); x.addEventListener('change', () => this.commit());
+      x.addEventListener('input', set); x.addEventListener('change', () => { this.commit(); if (k === 'filterAmount') this.refilterAll(); });
     });
+    b.querySelectorAll('[data-filter]').forEach(x => x.addEventListener('click', () => {
+      const id = x.dataset.filter; d.filter = id === 'none' ? null : { id, amount: d.filter?.amount ?? 80 };
+      haptic('select'); this.commit(); this.panel(); this.refilterAll();
+    }));
     const act = {
       deselect: () => { this.sel = null; this.panel(); this.requestDraw(true); },
       fill: () => this.pick({ mode: 'fill' }),
@@ -1151,9 +1193,12 @@ export class Studio {
     for (const [pid, long] of need) {
       if (cache.has(pid) && cache.get(pid).long >= long) continue;
       const rec = await photos.get(pid); if (!rec) continue;
-      const blob = await finalBlob(rec);
+      const L = Math.max(256, long), filt = d.filter && lookById(d.filter.id) ? d.filter : null;
+      const bmp = filt
+        ? await createImageBitmap(await renderRecord({ ...rec, edit: { ...(rec.edit || {}), filter: { ...filt } } }, { maxLong: L }))
+        : await decode(await finalBlob(rec), L);
       cache.get(pid)?.bmp.close?.();
-      cache.set(pid, { bmp: await decode(blob, Math.max(256, long)), long });
+      cache.set(pid, { bmp, long });
     }
     return pid => cache.get(pid) || null;
   }
