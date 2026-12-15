@@ -43,6 +43,22 @@ for (const s of steps) {
   if (s === 'first') continue;
   if (s.startsWith('launch@')) { await W(+s.slice(7)); await snap(s.replace('@', '-')); continue; }
   if (s.startsWith('snap:')) { await snap(s.slice(5)); continue; }
+  // click:<css selector>  ·  js:<expression run in the page>  ·  tapvf:<x%>,<y%>  ·  hold:<selector>
+  if (s.startsWith('click:')) { await click(s.slice(6)); await W(700); continue; }
+  if (s.startsWith('js:')) { await page.evaluate(s.slice(3)); await W(700); continue; }
+  if (s.startsWith('tapvf:')) {
+    const [px, py] = s.slice(6).split(',').map(Number), b = await page.locator('#vfbox').boundingBox();
+    await page.mouse.click(b.x + b.width * px / 100, b.y + b.height * py / 100); await W(500); continue;
+  }
+  if (s.startsWith('dragzoom:')) {    // dragzoom:<dx> across the zoom chips; snapshot while the wheel shows
+    const b = await page.locator('#zooms').boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2;
+    await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + +s.slice(9), y, { steps: 12 }); await W(200); await snap('zoom-wheel'); await page.mouse.up(); await W(300); continue;
+  }
+  if (s.startsWith('dragvf:')) {      // dragvf:<x%>,<y%>,<dx>,<dy>
+    const [px, py, dx, dy] = s.slice(7).split(',').map(Number), b = await page.locator('#vfbox').boundingBox();
+    const x = b.x + b.width * px / 100, y = b.y + b.height * py / 100;
+    await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + dx, y + dy, { steps: 10 }); await page.mouse.up(); await W(300); continue;
+  }
   if (s.startsWith('tool:')) { await click(`.editor [data-tool="${s.slice(5)}"]`); await W(1500); await snap('tool-' + s.slice(5)); continue; }
   switch (s) {
     case 'wait': await W(1500); break;
@@ -66,12 +82,13 @@ for (const s of steps) {
     case 'done': await click('.editor [data-e="done"]'); await W(1500); await snap('after-done'); break;
     case 'darkroom': await click('.mode[data-mode="darkroom"]'); await W(1200); await snap('darkroom'); break;
     case 'allphotos': await click('#screen-darkroom [data-tab="all"]'); await W(1200); await snap('all-photos'); break;
-    case 'import': await page.locator('input[type=file][multiple]').setInputFiles([path.join(HERE, 'samples', 'landscape.jpg'), path.join(HERE, 'samples', 'people.jpg'), path.join(HERE, 'samples', 'lake.jpg')]); await W(5000); await snap('imported'); break;
+    case 'import': { const [fc] = await Promise.all([page.waitForEvent('filechooser'), click('.chooser.on [data-c="device"], .screen.on [data-a="import"]')]); await fc.setFiles([path.join(HERE, 'samples', 'landscape.jpg'), path.join(HERE, 'samples', 'people.jpg'), path.join(HERE, 'samples', 'lake.jpg')]); await W(5000); await snap('imported'); break; }
+    case 'choose3': for (let i = 0; i < 3; i++) await click(`.chooser.on [data-id]:nth-child(${i + 1})`); await W(300); await snap('chooser'); await click('.chooser.on [data-c="add"]'); await W(2500); await snap('chosen'); break;
     case 'pickfilm': await click('.editor [data-film="portra400"]'); await W(3000); await snap('film-picked'); break;
     case 'slide': { const t = page.locator('.editor [data-slider="exposure"] .track, .editor [data-slider="film.grain"] .track').first(); const b = await t.boundingBox(); await page.mouse.move(b.x + b.width / 2, b.y + 14); await page.mouse.down(); await page.mouse.move(b.x + b.width * 0.8, b.y + 14, { steps: 8 }); await page.mouse.up(); await W(1200); await snap('slid'); break; }
     case 'sheet0': await W(500); await snap('action-sheet'); await click('.action-sheet button[data-i="0"]'); await W(6000); await snap('after-sheet'); break;
     case 'projects': await click('#screen-darkroom [data-tab="projects"]'); await W(900); break;
-    case 'newproject': await click('#screen-darkroom [data-tab="projects"]').catch(() => {}); await W(500); await click('#screen-darkroom [data-a="new-project"]'); await W(1200); await snap('project-new'); break;
+    case 'newproject': await click('#screen-darkroom [data-tab="projects"]').catch(() => {}); await W(500); await click('#screen-darkroom [data-a="new-project"]'); await W(600); await page.fill('.alert input', 'Weekend in Marfa'); await click('.alert .strong'); await W(1400); await snap('project-new'); break;
     case 'project': await click('#screen-darkroom [data-project]'); await W(1200); await snap('project'); break;
     case 'gridedit': await click('#screen-darkroom [data-photo]'); await W(4000); await snap('editor'); break;
     case 'look': await click('#screen-darkroom [data-a="look"]'); await W(4000); await snap('look'); break;

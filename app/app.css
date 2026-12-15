@@ -98,8 +98,8 @@ input[type="range"]::-moz-range-thumb { width: 26px; height: 26px; border: 0; bo
 /* ------------------------------------------------------------------ camera */
 .cam { position: fixed; inset: 0; background: #000; overflow: hidden; }
 /* the top row flanks the Dynamic Island: its buttons sit level with it, left and right of it */
-.topbar { position: absolute; left: calc(var(--sl) + 14px); right: calc(var(--sr) + 14px); top: var(--row-top, 8px); height: 36px; display: flex; justify-content: space-between; z-index: 5; pointer-events: none; }
-.tb-group { display: flex; gap: 6px; pointer-events: auto; }
+.topbar { position: absolute; left: calc(var(--sl) + 24px); right: calc(var(--sr) + 24px); top: var(--row-top, 8px); height: 36px; display: flex; justify-content: space-between; z-index: 5; pointer-events: none; }
+.tb-group { display: flex; gap: 10px; pointer-events: auto; }
 .tb { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; color: var(--ink); background: rgba(255, 255, 255, .08); transition: transform .14s var(--ease), background-color .2s, color .2s; position: relative; }
 .tb::before { content: ''; position: absolute; inset: -4px; }           /* 44pt hit area */
 .tb .i { width: 21px; height: 21px; }
@@ -107,15 +107,14 @@ input[type="range"]::-moz-range-thumb { width: 26px; height: 26px; border: 0; bo
 .tb[aria-pressed="true"], .tb[aria-expanded="true"] { background: var(--amber); color: var(--amber-ink); }
 .tb.auto::after { content: 'A'; position: absolute; right: 3px; bottom: 2px; font: 700 9px/1 var(--sans); }
 
-.viewfinder { position: absolute; left: var(--vf-left, 0); top: var(--vf-top, 60px); width: var(--vf-w, 100%); height: var(--vf-h, 70%); background: #0b0b0b; overflow: hidden; transform-origin: 50% 0; transition: transform .45s var(--sheet), border-radius .45s var(--sheet), width .32s var(--ease), height .32s var(--ease), left .32s var(--ease), top .32s var(--ease); touch-action: pan-y; }
-.viewfinder video, .viewfinder canvas#vf, #vf-hold { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.viewfinder { position: absolute; left: var(--vf-left, 0); top: var(--vf-top, 60px); width: var(--vf-w, 100%); height: var(--vf-h, 70%); background: #0b0b0b; overflow: hidden; transform-origin: 50% 0; transition: transform .45s var(--sheet), border-radius .45s var(--sheet), width .32s var(--ease), height .32s var(--ease), left .32s var(--ease), top .32s var(--ease); touch-action: none; }
+.viewfinder video, .viewfinder canvas#vf { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
 .viewfinder video { opacity: 0; transition: opacity .25s, filter .4s; }
 .cam[data-mode="photo"] .viewfinder video { opacity: 1; }
 .cam[data-mode="photo"] #vf { visibility: hidden; }
 .cam.night[data-mode="photo"] .viewfinder video { filter: brightness(1.45) contrast(.96); }
-.viewfinder video, #vf, #vf-hold { transform: scale(var(--dz, 1)); }
+.viewfinder video, #vf { transform: scale(var(--dz, 1)); }
 .cam.mirror .viewfinder video, .cam.mirror #vf { transform: scaleX(-1) scale(var(--dz, 1)); }
-#vf-hold { z-index: 2; }
 .cam.lifted .viewfinder { border-radius: 14px; }
 
 .grid-lines { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
@@ -141,7 +140,6 @@ input[type="range"]::-moz-range-thumb { width: 26px; height: 26px; border: 0; bo
 .zooms button { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 600; background: rgba(30, 30, 30, .6); color: var(--ink); transition: transform .14s var(--ease), width .2s var(--ease); font-variant-numeric: tabular-nums; }
 .zooms button[aria-pressed="true"] { color: var(--amber); font-size: 13px; }
 .zooms button:active { transform: scale(.9); }
-.cam[data-mode="film"] .zooms { display: none; }
 
 .capture-progress { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 4; width: 168px; padding: 14px 16px 16px; border-radius: 16px; background: var(--glass); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); display: grid; gap: 10px; justify-items: center; font-size: 15px; font-weight: 600; }
 .capture-progress i { order: 2; width: 100%; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, .18); overflow: hidden; position: relative; }
@@ -156,7 +154,7 @@ input[type="range"]::-moz-range-thumb { width: 26px; height: 26px; border: 0; bo
 .gate-msg h2 { font: 600 20px/1.2 var(--display); letter-spacing: -.02em; }
 .gate-msg p { color: var(--ink2); font-size: 15px; max-width: 290px; margin-bottom: 10px; }
 
-.panel { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 calc(var(--sr) + 22px) calc(var(--sb) + 8px) calc(var(--sl) + 22px); display: grid; grid-template-rows: 44px 38px 92px; align-items: center; }
+.panel { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 calc(var(--sr) + 30px) calc(var(--sb) + 8px) calc(var(--sl) + 30px); transition: background-color .3s; display: grid; grid-template-rows: 44px 38px 92px; align-items: center; }
 .ctl-row { display: flex; justify-content: center; align-items: center; position: relative; height: 44px; }
 .film-pill { height: 36px; padding: 0 12px 0 15px; border-radius: 18px; display: flex; align-items: center; gap: 7px; background: rgba(255, 255, 255, .1); font-size: 15px; max-width: 100%; transition: transform .14s var(--ease), background-color .2s, opacity .2s; }
 .film-pill b { font-weight: 600; white-space: nowrap; }
@@ -166,11 +164,11 @@ input[type="range"]::-moz-range-thumb { width: 26px; height: 26px; border: 0; bo
 .film-pill:active { transform: scale(.96); background: rgba(255, 255, 255, .16); }
 .cam[data-mode="photo"] .film-pill { opacity: 0; pointer-events: none; }
 .cam.ev-open .film-pill { opacity: 0; pointer-events: none; }
-.dial { position: absolute; inset: 0 -22px; height: 44px; touch-action: none; cursor: ew-resize; -webkit-mask: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent); mask: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent); }
+.dial { position: absolute; inset: 0 -30px; height: 44px; touch-action: none; cursor: ew-resize; -webkit-mask: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent); mask: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent); }
 .dial canvas { width: 100%; height: 100%; display: block; }
 .dial::after { content: ''; position: absolute; left: 50%; bottom: 4px; width: 2px; height: 18px; margin-left: -1px; border-radius: 1px; background: var(--amber); }
 
-.modes { height: 38px; overflow: hidden; position: relative; touch-action: pan-y; -webkit-mask: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent); mask: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent); margin: 0 -22px; }
+.modes { height: 38px; overflow: hidden; position: relative; touch-action: pan-y; -webkit-mask: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent); mask: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent); margin: 0 -30px; }
 .modes-track { position: absolute; left: 0; top: 0; height: 38px; display: flex; gap: 6px; transition: transform .38s var(--ease); white-space: nowrap; }
 .mode { height: 38px; padding: 0 12px; font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ink2); transition: color .2s; }
 .mode[aria-current="page"] { color: var(--amber); }
@@ -179,8 +177,11 @@ input[type="range"]::-moz-range-thumb { width: 26px; height: 26px; border: 0; bo
 .dock { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; height: 92px; }
 .dock > :first-child { justify-self: start; } .dock > :last-child { justify-self: end; }
 .thumb { width: 50px; height: 50px; border-radius: 10px; overflow: hidden; display: grid; place-items: center; background: var(--s2); position: relative; transition: transform .14s var(--ease); color: var(--ink3); }
-.thumb img { width: 100%; height: 100%; object-fit: cover; display: block; animation: thumbIn .45s var(--ease); }
-@keyframes thumbIn { from { transform: scale(.6); opacity: 0; } }
+.thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; transition: opacity .3s var(--ease), filter .3s; }
+.thumb img.in { animation: thumbIn .42s var(--ease); }
+@keyframes thumbIn { from { transform: scale(.55); opacity: 0; } }
+.thumb .no-photo { width: 22px; height: 22px; }
+.thumb.has .no-photo { display: none; }
 .thumb:active { transform: scale(.92); }
 .thumb .ring { position: absolute; inset: -1px; width: 52px; height: 52px; fill: none; stroke: var(--amber); stroke-width: 2.4; stroke-dasharray: 154; stroke-dashoffset: calc(154 * (1 - var(--p, 0))); transform: rotate(-90deg); opacity: 0; transition: opacity .25s, stroke-dashoffset .2s linear; pointer-events: none; }
 .thumb.busy .ring { opacity: 1; }
@@ -195,6 +196,73 @@ input[type="range"]::-moz-range-thumb { width: 26px; height: 26px; border: 0; bo
 .shutter.stacking::after { transform: scale(.5); border-radius: 8px; }
 .shutter.press::after { animation: press .3s var(--ease); }
 @keyframes press { 40% { transform: scale(.82); } }
+/* waiting for the camera to hand the photo over: a short arc runs round the thumbnail */
+.thumb.wait .ring { opacity: 1; stroke-dashoffset: 118; animation: spin .9s linear infinite; transition: opacity .25s; }
+@keyframes spin { to { transform: rotate(270deg); } }
+
+/* ------------------------------------------------------------------ native preview: the iPhone's own camera shows through */
+html.native-cam, html.native-cam body, html.native-cam .cam { background: transparent; }
+html.native-cam .viewfinder { background: transparent; }
+html.native-cam .viewfinder video { display: none; }
+html.native-cam .cam[data-mode="photo"] #vf { visibility: hidden; }
+html.native-cam .cam.cam-off .viewfinder { background: #0b0b0b; }
+.cam[data-mode="film"] .viewfinder { background: #0b0b0b; }
+
+/* aspect ratio, Camera app style: three plain choices under the picture (photo mode) */
+.aspect { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; gap: 2px; padding: 3px; border-radius: 18px; background: rgba(255, 255, 255, .08); transition: opacity .2s; }
+.aspect button { height: 30px; min-width: 50px; padding: 0 10px; border-radius: 15px; font-size: 13px; font-weight: 600; color: var(--ink2); font-variant-numeric: tabular-nums; transition: color .2s, background-color .2s, transform .14s var(--ease); position: relative; }
+.aspect button::before { content: ''; position: absolute; inset: -7px -1px; }
+.aspect button[aria-pressed="true"] { background: rgba(255, 255, 255, .16); color: var(--amber); }
+.aspect button:active { transform: scale(.94); }
+.cam[data-mode="film"] .aspect, .cam.ev-open .aspect { opacity: 0; pointer-events: none; }
+/* 16:9 runs the picture down behind the controls, which then sit on a soft shade */
+.cam.tall .panel { background: linear-gradient(to bottom, rgba(0, 0, 0, .3), rgba(0, 0, 0, .62) 30%, rgba(0, 0, 0, .8)); }
+.cam.tall .vf-bottom { bottom: calc(var(--overlap, 0px) + 12px); }
+.cam.tall .viewfinder { transition: none; }
+
+/* tap to focus: a square at the point, with exposure (the sun) on a line beside it */
+.focus { position: absolute; left: 0; top: 0; width: 76px; height: 76px; margin: -38px 0 0 -38px; z-index: 4; pointer-events: none; opacity: 0; }
+.focus .box { position: absolute; inset: 0; border: 1.5px solid var(--amber); border-radius: 3px; }
+.focus .box::before, .focus .box::after { content: ''; position: absolute; background: var(--amber); }
+.focus .box::before { left: 50%; top: 0; width: 1.5px; height: 6px; margin-left: -.75px; box-shadow: 0 64px 0 var(--amber); }
+.focus .box::after { top: 50%; left: 0; height: 1.5px; width: 6px; margin-top: -.75px; box-shadow: 64px 0 0 var(--amber); }
+.focus .sun { position: absolute; left: calc(100% + 10px); top: 50%; width: 22px; height: 22px; margin-top: -11px; color: var(--amber); transform: translateY(var(--sun, 0px)); }
+.focus .sun::before, .focus .sun::after { content: ''; position: absolute; left: 50%; width: 1px; background: var(--amber); opacity: 0; transition: opacity .2s; }
+.focus .sun::before { bottom: calc(100% + 3px); height: 44px; } .focus .sun::after { top: calc(100% + 3px); height: 44px; }
+.focus.ev .sun::before, .focus.ev .sun::after { opacity: .8; }
+.focus .sun .i { width: 22px; height: 22px; stroke-width: 1.8; }
+.focus.on { opacity: 1; animation: focusIn .32s var(--ease); }
+.focus.dim { opacity: .5; transition: opacity .6s; }
+.focus.locked .box { border-width: 2px; }
+@keyframes focusIn { from { transform: scale(1.45); opacity: 0; } 60% { opacity: 1; } }
+#lock-badge { background: var(--amber); color: var(--amber-ink); font-size: 12px; letter-spacing: .02em; padding: 0 10px; }
+
+/* level: two fixed ends and a middle that follows the horizon; they join and turn amber when the phone is level */
+.level { position: absolute; left: 50%; top: 50%; width: 180px; height: 2px; margin: -1px 0 0 -90px; z-index: 2; pointer-events: none; transition: opacity .25s; }
+.level i { position: absolute; top: 0; height: 1.5px; border-radius: 1px; background: rgba(255, 255, 255, .85); box-shadow: 0 0 2px rgba(0, 0, 0, .35); transition: background-color .15s; }
+.level .l { left: 0; width: 40px; } .level .r { right: 0; width: 40px; }
+.level .m { left: 52px; width: 76px; transform: rotate(var(--roll, 0deg)); }
+.level.flat i { background: var(--amber); }
+.level.flat .l { width: 52px; } .level.flat .r { width: 52px; }
+.level.away { opacity: 0; }
+
+/* developing pill: a shot is being developed in the background; the camera is free */
+.badge.dev { background: var(--glass); color: var(--ink); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); gap: 7px; padding: 0 11px 0 9px; animation: devIn .35s var(--ease); }
+.dev-spin { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid rgba(245, 243, 239, .25); border-top-color: var(--amber); animation: spin2 .8s linear infinite; }
+@keyframes spin2 { to { transform: rotate(360deg); } }
+@keyframes devIn { from { opacity: 0; transform: translateY(-6px); } }
+
+/* zoom: chips like the Camera app, and a wheel while pinching or dragging them */
+.zooms { align-items: center; gap: 4px; padding: 3px; border-radius: 22px; background: rgba(0, 0, 0, .28); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); touch-action: none; transition: opacity .2s; }
+.zooms button { width: 32px; height: 32px; font-size: 11px; background: rgba(28, 28, 30, .55); position: relative; transition: transform .14s var(--ease), width .22s var(--ease), height .22s var(--ease), color .2s; }
+.zooms button::before { content: ''; position: absolute; inset: -6px -2px; }
+.zooms button[aria-pressed="true"] { width: 38px; height: 38px; font-size: 12px; color: var(--amber); }
+.cam.wheeling .zooms { opacity: 0; }
+.zoom-wheel { position: absolute; left: 0; right: 0; bottom: 0; height: 112px; z-index: 4; pointer-events: none; opacity: 0; transform: translateY(10px); transition: opacity .25s, transform .3s var(--ease); }
+.zoom-wheel canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.zoom-wheel b { position: absolute; left: 50%; top: 4px; transform: translateX(-50%); font-size: 13px; font-weight: 600; color: var(--amber); padding: 4px 9px; border-radius: 12px; background: rgba(0, 0, 0, .4); }
+.cam.wheeling .zoom-wheel { opacity: 1; transform: none; }
+.cam.wheeling .film-info { opacity: 0; }
 
 .toast { position: fixed; left: 50%; top: calc(var(--st) + 10px); z-index: 95; transform: translate(-50%, -16px); opacity: 0; padding: 11px 18px; border-radius: 22px; background: rgba(40, 40, 42, .92); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); font-size: 15px; font-weight: 500; box-shadow: 0 10px 30px rgba(0, 0, 0, .35); pointer-events: none; transition: opacity .25s, transform .35s var(--ease); max-width: calc(100% - 40px); text-align: center; }
 .toast.on { opacity: 1; transform: translate(-50%, 0); }
@@ -448,3 +516,49 @@ button.cell:active { background: var(--s4); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+/* ------------------------------------------------------------------ darkroom: getting photos in, projects, studio entry */
+.studio-card, .device-row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px; background: var(--s2); margin-bottom: 18px; width: 100%; text-align: left; transition: background-color .15s, transform .14s var(--ease); }
+.studio-card:active, .device-row:active { background: var(--s3); transform: scale(.985); }
+.studio-card .sw, .device-row .sw { width: 44px; height: 44px; border-radius: 10px; background: var(--s3); flex: none; display: grid; place-items: center; color: var(--amber); }
+.studio-card .grow, .device-row .grow { flex: 1; min-width: 0; }
+.studio-card b, .device-row b { display: block; font-size: 15px; font-weight: 600; }
+.studio-card span span, .device-row span span { display: block; font-size: 13px; color: var(--ink2); margin-top: 1px; }
+.studio-card .chev, .device-row .chev { color: var(--ink3); width: 18px; height: 18px; stroke-width: 2.2; }
+.proj-actions { display: flex; gap: 8px; padding: 0 0 14px; }
+.pill-btn { flex: 1; height: 40px; border-radius: 12px; background: var(--s2); display: flex; align-items: center; justify-content: center; gap: 7px; font-size: 15px; font-weight: 500; transition: background-color .15s, transform .14s var(--ease); }
+.pill-btn .i { width: 18px; height: 18px; color: var(--amber); }
+.pill-btn:active { background: var(--s3); transform: scale(.97); }
+.empty .btn-primary { margin-top: 16px; height: 48px; font-size: 16px; }
+
+/* choose photos: a full-height sheet over everything */
+.chooser { position: fixed; inset: 0; z-index: 60; background: var(--s1); display: flex; flex-direction: column; transform: translateY(100%); transition: transform .42s var(--sheet); }
+.chooser.on { transform: none; }
+.chooser .nav-title { max-width: 50vw; }
+.text-btn.strong { font-weight: 600; }
+.text-btn:disabled { color: var(--ink3); opacity: .6; }
+.chooser .scroll { padding-top: 10px; }
+.chooser .group-title { padding-left: 4px; }
+.photo-grid.choose .sel { display: grid; font-size: 13px; font-weight: 700; color: #000; }
+.photo-grid.choose button[aria-selected="true"] .sel { background: var(--amber); border-color: var(--amber); }
+
+/* alert with a text field */
+.alert-wrap { position: fixed; inset: 0; z-index: 97; display: grid; place-items: center; background: rgba(0, 0, 0, .45); opacity: 0; transition: opacity .2s; padding: 0 0 18vh; }
+.alert-wrap.on { opacity: 1; }
+.alert { width: 272px; border-radius: 14px; background: rgba(44, 44, 46, .96); -webkit-backdrop-filter: blur(30px); backdrop-filter: blur(30px); text-align: center; overflow: hidden; transform: scale(1.08); transition: transform .26s var(--ease); }
+.alert-wrap.on .alert { transform: none; }
+.alert > b { display: block; padding: 19px 16px 2px; font-size: 17px; font-weight: 600; }
+.alert p { padding: 2px 16px 0; font-size: 13px; color: var(--ink2); line-height: 1.35; }
+.alert input { display: block; width: calc(100% - 32px); margin: 14px 16px 16px; height: 34px; padding: 0 8px; border-radius: 8px; border: .5px solid rgba(255, 255, 255, .12); background: rgba(0, 0, 0, .35); font-size: 16px; outline: none; }
+.alert input:focus { border-color: rgba(242, 162, 58, .6); }
+.alert-btns { display: grid; grid-template-columns: 1fr 1fr; border-top: .5px solid rgba(255, 255, 255, .14); }
+.alert-btns button { height: 44px; font-size: 17px; color: var(--amber); }
+.alert-btns button + button { border-left: .5px solid rgba(255, 255, 255, .14); }
+.alert-btns .strong { font-weight: 600; }
+.alert-btns button:disabled { color: var(--ink3); }
+.alert-btns button:active { background: rgba(255, 255, 255, .08); }
+
+/* colour grading wheel */
+.grade { display: grid; justify-items: center; gap: 8px; padding: 6px 0 4px; }
+.grade .wheel { width: min(56vw, 196px); aspect-ratio: 1; touch-action: none; border-radius: 50%; }
+.grade-read { font-size: 12px; color: var(--ink3); min-height: 16px; }

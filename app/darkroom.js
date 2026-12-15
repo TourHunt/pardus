@@ -1,27 +1,108 @@
 // Darkroom: a library of photos and projects, and a Lightroom-style editor on top of the film engine.
-// A project groups photos under one look (film + adjustments) that can be applied to all of them; every photo
-// can still be edited on its own.
-import { Developer, HUES, DEFAULT_ADJUST, cloneAdjust, isIdentity, curveLUT, geometry, analyze } from './engine/develop.js';
-import { FORMATS, ORDER, LIGHTS, FILM_DEFAULT, stockOf, formatOf, filmLines, developFilm, developSmall, frameRect, cover, toBlob, renderer } from './film.js';
+// A project groups photos under one look (film + adjustments) that can be applied to all of them at once; every
+// photo can still be edited on its own. Photos come from the camera, or straight from the iPhone's library.
+import { Developer, HUES, ZONES, DEFAULT_ADJUST, cloneAdjust, isIdentity, curveLUT, geometry, analyze } from './engine/develop.js';
+import { FORMATS, ORDER, LIGHTS, FILM_DEFAULT, stockOf, formatOf, filmLines, developFilm, developSmall, frameRect, cover, toBlob, renderer, mixFilm } from './film.js';
 import { photos, projects, blobURL } from './store.js';
 import { finalBlob, thumbFor } from './pipeline.js';
-import { $, native, sleep, frame, haptic, toast, actionSheet, saveToPhotos, fileName, esc, edgeSwipe } from './ui.js';
+import { $, native, nativeCall, nativeInfo, sleep, frame, haptic, toast, actionSheet, askText, saveToPhotos, fileName, esc, edgeSwipe } from './ui.js';
 
 const ic = (id, cls = 'i') => `<svg class="${cls}" aria-hidden="true"><use href="#${id}"/></svg>`;
 const GEO = ['rot90', 'flipH', 'angle', 'crop'];
 const lookOf = edit => ({ film: edit?.film ? { ...edit.film } : null, adjust: Object.fromEntries(Object.entries(cloneAdjust(edit?.adjust || {})).filter(([k]) => !GEO.includes(k))) });
 const withLook = (edit, look) => ({ film: look.film ? { ...look.film } : null, adjust: { ...cloneAdjust(look.adjust), ...Object.fromEntries(GEO.map(k => [k, cloneAdjust(edit?.adjust || {})[k]])) } });
 const editLabel = edit => (edit?.film ? stockOf(edit.film.stock).name : edit?.adjust && !isIdentity(edit.adjust) ? 'Edited' : 'Original');
+const count = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 let clipboard = (() => { try { return JSON.parse(localStorage.getItem('pardus.clip')); } catch { return null; } })();
+const presets = {
+  all() { try { return JSON.parse(localStorage.getItem('pardus.presets')) || []; } catch { return []; } },
+  save(list) { localStorage.setItem('pardus.presets', JSON.stringify(list)); },
+};
+
+// ---------------------------------------------------------------- getting photos in
+const fileInput = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*', multiple: true, hidden: true });
+document.body.appendChild(fileInput);
+/**
+ * Photos from the iPhone's library: the system photo picker in the app (multi-select, full resolution, no
+ * permission prompt), a file input in Safari. Must be called straight from a tap so Safari allows the picker.
+ * Resolves with [{ blob, name }].
+ */
+function pickFromDevice() {
+  const viaFiles = () => new Promise(res => {
+    fileInput.onchange = () => { const fs = [...fileInput.files].map(f => ({ blob: f, name: f.name.replace(/\.[^.]+$/, '') })); fileInput.value = ''; res(fs); };
+    fileInput.click();
+  });
+  if (!native) return viaFiles();
+  return nativeInfo().then(async info => {
+    if ((info.camera || 0) < 2) return viaFiles();
+    const r = await nativeCall({ cmd: 'pick', limit: 0 });
+    const out = [];
+    for (const it of r?.items || []) { try { out.push({ blob: await (await fetch(it.url)).blob(), name: it.name || 'Photo' }); } catch { /* skip */ } }
+    return out;
+  }).catch(e => { toast(String(e?.message || e)); return []; });
+}
+/** Adds picked images to the library (optionally into a project); returns the new ids. */
+async function addToLibrary(items, projectId = null) {
+  const ids = [];
+  for (const it of items) {
+    try {
+      const bmp = await createImageBitmap(it.blob);
+      const rec = { source: 'import', projectId, name: it.name || 'Photo', original: it.blob, edit: { film: null, adjust: null }, w: bmp.width, h: bmp.height };
+      rec.thumb = await thumbFor(rec, bmp); bmp.close?.();
+      ids.push(await photos.add(rec));
+      if (items.length > 1) toast(`Adding ${ids.length} of ${items.length}`, 4000);
+    } catch { /* a file the browser can't decode */ }
+  }
+  if (items.length && !ids.length) toast('Those photos couldn’t be opened');
+  return ids;
+}
+
+/**
+ * Choose photos: the Pardus library as a grid (newest first), plus the iPhone's library. Resolves with the chosen
+ * ids in the order they were picked (photos added from the iPhone count as chosen), or null on Cancel.
+ */
+export function choosePhotos({ title = 'Add Photos', exclude = new Set(), action = 'Add', projectId = null } = {}) {
+  const el = document.createElement('section');
+  el.className = 'chooser'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', title);
+  document.body.appendChild(el);
+  const picked = [];
+  return new Promise(async res => {
+    const close = v => { el.classList.remove('on'); setTimeout(() => el.remove(), 380); res(v); };
+    const render = async () => {
+      const list = (await photos.all()).filter(p => !exclude.has(p.id)).sort((a, b) => b.ts - a.ts);
+      el.innerHTML = `
+        <div class="nav"><button class="text-btn" data-c="cancel" style="color:var(--ink)">Cancel</button><h1 class="nav-title show">${esc(title)}</h1><button class="text-btn strong" data-c="add" ${picked.length ? '' : 'disabled'}>${picked.length ? `${esc(action)} ${picked.length}` : esc(action)}</button></div>
+        <div class="scroll">
+          <button class="device-row" data-c="device"><span class="sw">${ic('i-photos')}</span><span class="grow"><b>From iPhone</b><span>Choose from your photo library</span></span>${ic('i-chev-right', 'i chev')}</button>
+          ${list.length ? `<div class="group-title">In Pardus</div><div class="photo-grid choose" role="list">${list.map(p => `<button role="listitem" data-id="${p.id}" aria-selected="${picked.includes(p.id)}"><img alt="" data-t="${p.id}"><span class="sel">${picked.includes(p.id) ? picked.indexOf(p.id) + 1 : ''}</span></button>`).join('')}</div>`
+            : '<p class="footnote" style="padding:18px 4px">Photos you take with Pardus appear here too.</p>'}
+        </div>`;
+      for (const p of list) { const im = el.querySelector(`[data-t="${p.id}"]`); if (im) im.src = blobURL('c' + p.id, p.thumb || p.render || p.original); }
+      el.querySelector('[data-c="cancel"]').onclick = () => close(null);
+      el.querySelector('[data-c="add"]').onclick = () => close(picked.slice());
+      el.querySelector('[data-c="device"]').onclick = async () => {
+        const items = await pickFromDevice(); if (!items.length) return;
+        const ids = await addToLibrary(items, projectId);
+        if (ids.length) { haptic('success'); close([...picked, ...ids]); }
+      };
+      el.querySelectorAll('[data-id]').forEach(b => b.onclick = () => {
+        const id = +b.dataset.id, i = picked.indexOf(id);
+        if (i >= 0) picked.splice(i, 1); else picked.push(id);
+        haptic('select');
+        el.querySelectorAll('[data-id]').forEach(x => { const j = picked.indexOf(+x.dataset.id); x.setAttribute('aria-selected', String(j >= 0)); x.querySelector('.sel').textContent = j >= 0 ? j + 1 : ''; });
+        const add = el.querySelector('[data-c="add"]'); add.disabled = !picked.length; add.textContent = picked.length ? `${action} ${picked.length}` : action;
+      });
+    };
+    await render();
+    requestAnimationFrame(() => el.classList.add('on'));
+  });
+}
 
 export class Darkroom {
-  constructor({ el, onBack, onLibraryChange }) {
-    this.el = el; this.onBack = onBack; this.changed = onLibraryChange || (() => {});
+  constructor({ el, onBack, onLibraryChange, onStudio }) {
+    this.el = el; this.onBack = onBack; this.changed = onLibraryChange || (() => {}); this.onStudio = onStudio || (() => {});
     this.view = { name: 'library', tab: 'projects' };
     this.selecting = false; this.sel = new Set();
-    this.file = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*', multiple: true, hidden: true });
-    document.body.appendChild(this.file);
-    this.file.addEventListener('change', () => { const fs = [...this.file.files]; this.file.value = ''; if (fs.length) this.import(fs); });
     edgeSwipe(el, () => this.back());
     this.editor = new Editor(this);
   }
@@ -39,11 +120,13 @@ export class Darkroom {
     const list = inProject ? (await photos.inProject(v.id)).sort((a, b) => b.ts - a.ts) : v.tab === 'all' ? (await photos.all()).sort((a, b) => b.ts - a.ts) : null;
     const title = inProject ? project.name : 'Darkroom';
     const showSelect = list && list.length;
+    const keep = this.el.querySelector('[data-scroll]')?.scrollTop || 0, same = this.lastKey === JSON.stringify(v);
+    this.lastKey = JSON.stringify(v);
     this.el.classList.toggle('selecting', this.selecting);
     this.el.innerHTML = `
       <div class="nav">
         <button class="back" data-a="back">${ic('i-chev-left')}${inProject ? 'Darkroom' : 'Camera'}</button>
-        <h1 class="nav-title">${esc(title)}</h1>
+        <h1 class="nav-title">${esc(this.selecting ? (this.sel.size ? `${this.sel.size} Selected` : 'Select Photos') : title)}</h1>
         <div class="nav-actions">
           ${showSelect ? `<button class="text-btn" data-a="select">${this.selecting ? 'Done' : 'Select'}</button>` : ''}
           ${this.selecting ? '' : `<button class="nav-btn" data-a="${inProject ? 'project-more' : 'add'}" aria-label="${inProject ? 'Project options' : 'Add'}">${ic(inProject ? 'i-more' : 'i-plus')}</button>`}
@@ -51,18 +134,21 @@ export class Darkroom {
       </div>
       <div class="scroll" data-scroll>
         <h1 class="large-title">${esc(title)}</h1>
-        ${inProject ? '' : `<div class="dr-segs"><div class="seg" role="group" aria-label="Show"><button data-tab="projects" aria-pressed="${v.tab === 'projects'}">Projects</button><button data-tab="all" aria-pressed="${v.tab === 'all'}">All Photos</button></div></div>`}
+        ${inProject ? '' : `<div class="dr-segs"><div class="seg" role="group" aria-label="Show"><button data-tab="projects" aria-pressed="${v.tab === 'projects'}">Projects</button><button data-tab="all" aria-pressed="${v.tab === 'all'}">Photos</button></div></div>`}
         <div data-content></div>
       </div>
       ${this.selecting ? this.toolbar(inProject) : ''}`;
     const content = this.el.querySelector('[data-content]');
     if (inProject) content.innerHTML = this.projectBody(project, list);
     else if (v.tab === 'projects') content.innerHTML = await this.projectsBody();
-    else content.innerHTML = this.grid(list, 'Your photos', 'Photos you take, and photos you import, collect here.');
+    else content.innerHTML = this.libraryBody(list);
     this.wire(project, list);
     // the nav title appears once the large title scrolls away
     const sc = this.el.querySelector('[data-scroll]'), nt = this.el.querySelector('.nav-title');
-    sc.addEventListener('scroll', () => nt.classList.toggle('show', sc.scrollTop > 40), { passive: true });
+    const navTitle = () => nt.classList.toggle('show', sc.scrollTop > 40 || this.selecting);
+    sc.addEventListener('scroll', navTitle, { passive: true });
+    if (same) sc.scrollTop = keep;
+    navTitle();
     this.fillThumbs(list || []);
   }
   async projectsBody() {
@@ -70,27 +156,33 @@ export class Darkroom {
     for (const p of all) {
       const ph = (await photos.inProject(p.id)).sort((a, b) => b.ts - a.ts), n = ph.length, top = ph.slice(0, 3);
       const imgs = top.map(x => `<img alt="" src="${blobURL('cover' + x.id, x.thumb || x.original)}">`).join('');
-      cards.push(`<button class="project" data-project="${p.id}"><div class="cover n${Math.min(3, n) || 0} ${n ? '' : 'empty'}">${n ? imgs : ic('i-photos')}</div><b>${esc(p.name)}</b><span>${n} photo${n === 1 ? '' : 's'}${p.look?.film ? ' · ' + esc(stockOf(p.look.film.stock).name) : ''}</span></button>`);
+      cards.push(`<button class="project" data-project="${p.id}"><div class="cover n${Math.min(3, n) || 0} ${n ? '' : 'empty'}">${n ? imgs : ic('i-photos')}</div><b>${esc(p.name)}</b><span>${count(n, 'photo')}${p.look?.film ? ' · ' + esc(stockOf(p.look.film.stock).name) : ''}</span></button>`);
     }
-    return `<div class="projects"><button class="project new" data-a="new-project"><div class="cover empty">${ic('i-plus')}</div><b>New Project</b><span>Group photos, one look</span></button>${cards.join('')}</div>
-      ${all.length ? '' : '<p class="footnote" style="padding:22px 4px 0">A project holds a set of photos that share one look. Edit the look once and every photo in it follows; each photo can still be edited on its own.</p>'}`;
+    return `<button class="studio-card" data-a="studio"><span class="sw">${ic('i-layers')}</span><span class="grow"><b>Studio</b><span>Carousel posts in 1:1, 4:5, 3:4 and 9:16</span></span>${ic('i-chev-right', 'i chev')}</button>
+      <div class="projects"><button class="project new" data-a="new-project"><div class="cover empty">${ic('i-plus')}</div><b>New Project</b><span>Photos that share one look</span></button>${cards.join('')}</div>
+      ${all.length ? '' : '<p class="footnote" style="padding:22px 4px 0">A project holds a set of photos that share one look. Edit the look once and every photo follows; each photo can still be edited on its own.</p>'}`;
+  }
+  libraryBody(list) {
+    if (list.length) return this.grid(list);
+    return `<div class="empty">${ic('i-photos')}<h2>Bring in your photos</h2><p>Add photos you’ve already taken to develop them on film, edit them, or group them into projects.</p><button class="btn-primary" data-a="import">Add from iPhone</button></div>`;
   }
   projectBody(p, list) {
     const look = p.look;
-    const lookText = look ? [look.film ? stockOf(look.film.stock).name : 'No film', look.adjust && !isIdentity(look.adjust) ? 'adjusted' : null].filter(Boolean).join(', ') : 'Not set yet';
-    return `<p class="lede" style="margin-top:-8px">${list.length} photo${list.length === 1 ? '' : 's'}</p>
-      ${list.length ? `<button class="look-card" data-a="look"><span class="sw">${ic('i-film')}</span><span class="grow"><b>Project look</b><span>${esc(lookText)}</span></span>${ic('i-chev-right', 'i chev')}</button>` : ''}
-      ${this.grid(list, 'No photos yet', 'Add photos from your iPhone, or from All Photos in the Darkroom.', true)}`;
+    const lookText = look ? [look.film ? stockOf(look.film.stock).name : 'No film', look.adjust && !isIdentity(look.adjust) ? 'adjusted' : null].filter(Boolean).join(', ') : 'Not set';
+    if (!list.length) return `<div class="empty">${ic('i-photos')}<h2>Add photos to ${esc(p.name)}</h2><p>Pick from Pardus or your iPhone. Then set one look for all of them.</p><button class="btn-primary" data-a="add-photos">Add Photos</button></div>`;
+    return `<p class="lede" style="margin-top:-8px">${count(list.length, 'photo')}</p>
+      <div class="proj-actions"><button class="pill-btn" data-a="add-photos">${ic('i-plus')}Add Photos</button><button class="pill-btn" data-a="post">${ic('i-layers')}Create Post</button></div>
+      <button class="look-card" data-a="look"><span class="sw">${ic('i-film')}</span><span class="grow"><b>Project look</b><span>${esc(lookText)} · applies to all ${list.length}</span></span>${ic('i-chev-right', 'i chev')}</button>
+      ${this.grid(list)}`;
   }
-  grid(list, emptyTitle, emptyText, canAdd = true) {
-    if (!list.length) return `<div class="empty">${ic('i-photos')}<h2>${emptyTitle}</h2><p>${emptyText}</p>${canAdd ? '<button class="btn-secondary" data-a="import">Import Photos</button>' : ''}</div>`;
+  grid(list) {
     return `<div class="photo-grid" role="list">${list.map(p => `<button role="listitem" data-photo="${p.id}" aria-selected="${this.sel.has(p.id)}" aria-label="${esc(editLabel(p.edit))}, ${new Date(p.ts).toLocaleString()}"><img alt="" loading="lazy" data-thumb="${p.id}">${p.edit?.film ? `<span class="tag">${esc(stockOf(p.edit.film.stock).name)}</span>` : ''}<span class="sel">${ic('i-check')}</span></button>`).join('')}</div>`;
   }
   fillThumbs(list) { for (const p of list) { const im = this.el.querySelector(`[data-thumb="${p.id}"]`); if (im) im.src = blobURL('t' + p.id, p.thumb || p.render || p.original); } }
   toolbar(inProject) {
     const n = this.sel.size, d = n ? '' : 'disabled';
     const b = (a, icon, label) => `<button data-a="${a}" ${d}>${ic(icon)}<span>${label}</span></button>`;
-    return `<div class="toolbar">${inProject ? b('apply-look', 'i-sync', 'Apply Look') : b('to-project', 'i-folder', 'Add to Project')}${b('paste', 'i-paste', 'Paste Edits')}${b('export', 'i-share', 'Export')}${inProject ? b('remove', 'i-close', 'Remove') : b('delete', 'i-trash', 'Delete')}</div>`;
+    return `<div class="toolbar">${inProject ? b('apply-look', 'i-sync', 'Apply Look') : b('to-project', 'i-folder', 'Project')}${b('paste', 'i-paste', 'Paste')}${b('post', 'i-layers', 'Post')}${b('export', 'i-share', 'Export')}${inProject ? b('remove', 'i-close', 'Remove') : b('delete', 'i-trash', 'Delete')}</div>`;
   }
   setSelecting(on) { this.selecting = on; this.sel.clear(); this.render(); }
 
@@ -103,6 +195,7 @@ export class Darkroom {
       if (this.selecting) {
         this.sel.has(id) ? this.sel.delete(id) : this.sel.add(id); b.setAttribute('aria-selected', String(this.sel.has(id))); haptic('select');
         const tb = el.querySelector('.toolbar'); if (tb) tb.outerHTML = this.toolbar(this.view.name === 'project'); this.wireToolbar(project);
+        el.querySelector('.nav-title').textContent = this.sel.size ? `${this.sel.size} Selected` : 'Select Photos';
         return;
       }
       this.editor.open(id, { onDone: () => this.render() });
@@ -110,19 +203,25 @@ export class Darkroom {
     const act = {
       back: () => this.back(),
       select: () => this.setSelecting(!this.selecting),
-      add: async () => {
-        const a = await actionSheet({ actions: [{ label: 'Import Photos', value: 'import' }, { label: 'New Project', value: 'new' }] });
-        if (a === 'import') this.file.click(); if (a === 'new') this.newProject();
+      studio: () => this.onStudio([]),
+      add: () => {
+        // the picker must open straight from the tap (Safari), so "Add from iPhone" is its own button below
+        actionSheet({ actions: [{ label: 'Add from iPhone', value: 'import' }, { label: 'New Project', value: 'new' }, { label: 'New Post', value: 'post' }] }).then(a => {
+          if (a === 'import') this.importFromDevice(); if (a === 'new') this.newProject(); if (a === 'post') this.onStudio([]);
+        });
       },
-      import: () => this.file.click(),
+      import: () => this.importFromDevice(),
       'new-project': () => this.newProject(),
+      'add-photos': () => this.addToProject(project, list),
+      post: () => this.onStudio(list.map(p => p.id).reverse()),
       'project-more': async () => {
-        const a = await actionSheet({ title: project.name, actions: [{ label: 'Import Photos', value: 'import' }, { label: 'Export All', value: 'export' }, { label: 'Rename', value: 'rename' }, { label: 'Delete Project', value: 'delete', destructive: true }] });
-        if (a === 'import') this.file.click();
+        const a = await actionSheet({ title: project.name, actions: [{ label: 'Add Photos', value: 'add' }, { label: 'Create Post', value: 'post' }, { label: 'Export All', value: 'export' }, { label: 'Rename', value: 'rename' }, { label: 'Delete Project', value: 'delete', destructive: true }] });
+        if (a === 'add') this.addToProject(project, list);
+        if (a === 'post') this.onStudio(list.map(p => p.id).reverse());
         if (a === 'export') this.export(list);
-        if (a === 'rename') { const n = prompt('Project name', project.name); if (n && n.trim()) { await projects.put({ ...project, name: n.trim() }); this.render(); } }
+        if (a === 'rename') { const n = await askText({ title: 'Rename Project', value: project.name }); if (n) { await projects.put({ ...project, name: n }); this.render(); } }
         if (a === 'delete') {
-          const ok = await actionSheet({ message: 'The project is deleted. Its photos stay in All Photos.', actions: [{ label: 'Delete Project', value: 'y', destructive: true }] });
+          const ok = await actionSheet({ message: 'The project is deleted. Its photos stay in Photos.', actions: [{ label: 'Delete Project', value: 'y', destructive: true }] });
           if (ok) { await projects.del(project.id); this.view = { name: 'library', tab: 'projects' }; this.render(); }
         }
       },
@@ -139,14 +238,15 @@ export class Darkroom {
         await this.applyEdits(await picked(), e => withLook(e, project.look)); toast('Look applied');
       },
       paste: async () => {
-        if (!clipboard) return toast('Copy edits from a photo first (Edit › ⋯ › Copy Edits)');
+        if (!clipboard) return toast('Copy edits from a photo first: open it, then ⋯ › Copy Edits');
         await this.applyEdits(await picked(), e => withLook(e, clipboard)); toast('Edits pasted');
       },
+      post: async () => { const ids = [...this.sel]; this.setSelecting(false); this.onStudio(ids); },
       export: async () => this.export(await picked()),
       remove: async () => { for (const p of await picked()) await photos.patch(p.id, { projectId: null }); this.setSelecting(false); },
       delete: async () => {
         const n = this.sel.size;
-        const ok = await actionSheet({ message: `${n === 1 ? 'This photo' : `These ${n} photos`} will be deleted from Pardus. Copies in Photos stay there.`, actions: [{ label: `Delete ${n === 1 ? 'Photo' : n + ' Photos'}`, value: 'y', destructive: true }] });
+        const ok = await actionSheet({ message: `${n === 1 ? 'This photo' : `These ${n} photos`} will be deleted from Pardus. Copies in your iPhone’s library stay there.`, actions: [{ label: `Delete ${n === 1 ? 'Photo' : n + ' Photos'}`, value: 'y', destructive: true }] });
         if (!ok) return;
         for (const id of this.sel) await photos.del(id);
         haptic('rigid'); this.changed(); this.setSelecting(false);
@@ -155,7 +255,7 @@ export class Darkroom {
         const all = await projects.all();
         const a = await actionSheet({ title: 'Add to Project', actions: [...all.map(p => ({ label: p.name, value: p.id })), { label: 'New Project…', value: 'new' }] });
         if (a == null) return;
-        const id = a === 'new' ? await this.newProject(false) : a; if (id == null) return;
+        const id = a === 'new' ? await this.newProject({ open: false, fill: false }) : a; if (id == null) return;
         for (const p of await picked()) await photos.patch(p.id, { projectId: id });
         const p = await projects.get(id); await projects.put(p);
         toast(`Added to ${p.name}`); this.setSelecting(false);
@@ -163,28 +263,36 @@ export class Darkroom {
     };
     this.el.querySelectorAll('.toolbar [data-a]').forEach(b => b.addEventListener('click', () => act[b.dataset.a]?.()));
   }
-  async newProject(open = true) {
-    const n = prompt('Name your project', `Project ${new Date().toLocaleDateString([], { month: 'short', day: 'numeric' })}`);
-    if (!n || !n.trim()) return null;
-    const id = await projects.add(n.trim()); haptic('success');
-    if (open) { this.view = { name: 'project', id }; this.render(); }
+  async importFromDevice() {
+    const items = await pickFromDevice(); if (!items.length) return;
+    const pid = this.view.name === 'project' ? this.view.id : null;
+    const ids = await addToLibrary(items, pid);
+    if (!ids.length) return;
+    if (pid) { const p = await projects.get(pid); if (p) await projects.put(p); }
+    toast(`${count(ids.length, 'photo')} added`); haptic('success');
+    if (!pid && this.view.name === 'library') this.view.tab = 'all';
+    this.render(); this.changed();
+  }
+  async newProject({ open = true, fill = true } = {}) {
+    const n = await askText({ title: 'New Project', message: 'Photos in a project share one look.', placeholder: 'Name', value: `Project ${new Date().toLocaleDateString([], { month: 'short', day: 'numeric' })}`, ok: 'Create' });
+    if (!n) return null;
+    const id = await projects.add(n); haptic('success');
+    if (open) { this.view = { name: 'project', id }; await this.render(); }
+    if (fill) { const p = await projects.get(id); await this.addToProject(p, []); }
     return id;
   }
-  async import(files) {
-    const pid = this.view.name === 'project' ? this.view.id : null;
-    let n = 0;
-    for (const f of files) {
-      try {
-        const bmp = await createImageBitmap(f);
-        const rec = { source: 'import', projectId: pid, name: f.name.replace(/\.[^.]+$/, ''), original: f, edit: { film: null, adjust: null }, w: bmp.width, h: bmp.height };
-        rec.thumb = await thumbFor(rec, bmp); bmp.close?.();
-        await photos.add(rec); n++;
-        toast(`Importing ${n} of ${files.length}`, 4000);
-      } catch { /* skip files the browser can't decode */ }
+  async addToProject(project, list) {
+    const have = new Set(list.map(p => p.id));
+    const ids = await choosePhotos({ title: `Add to ${project.name}`, exclude: have, projectId: project.id });
+    if (!ids?.length) return;
+    for (const id of ids) {
+      const p = await photos.get(id); if (!p) continue;
+      const patch = { projectId: project.id };
+      if (project.look) { patch.edit = withLook(p.edit, project.look); patch.render = null; patch.thumb = await thumbFor({ ...p, edit: patch.edit }); }
+      await photos.patch(id, patch);
     }
-    if (pid) { const p = await projects.get(pid); if (p) await projects.put(p); }
-    toast(n ? `${n} photo${n === 1 ? '' : 's'} imported` : 'Those files couldn’t be opened');
-    if (!pid && this.view.name === 'library') this.view.tab = 'all';
+    await projects.put(await projects.get(project.id));
+    toast(`${count(ids.length, 'photo')} added${project.look ? ' with the project look' : ''}`); haptic('success');
     this.render(); this.changed();
   }
   // edit fn(edit) → new edit, then refresh thumbnails (full renders happen on export or when viewed)
@@ -206,7 +314,7 @@ export class Darkroom {
         if (!edit) return this.render();
         const look = lookOf(edit);
         await projects.put({ ...project, look });
-        const a = await actionSheet({ title: 'Apply this look?', message: `Every photo in ${project.name} gets the same film and adjustments. Crops stay as they are.`, actions: [{ label: `Apply to ${list.length} Photo${list.length === 1 ? '' : 's'}`, value: 'all' }, { label: 'Save Look Only', value: 'save' }] });
+        const a = await actionSheet({ title: 'Apply this look?', message: `Every photo in ${project.name} gets the same film and adjustments. Crops stay as they are.`, actions: [{ label: `Apply to ${count(list.length, 'Photo')}`, value: 'all' }, { label: 'Save Look Only', value: 'save' }] });
         if (a === 'all') await this.applyEdits(await Promise.all(list.map(p => photos.get(p.id))), e => withLook(e, look));
         else this.render();
       },
@@ -222,7 +330,7 @@ export class Darkroom {
       if (native) await saveToPhotos(blob, fileName(p.name, p.ts), { quiet: true });
       else files.push(new File([blob], fileName(p.name, p.ts), { type: 'image/jpeg' }));
     }
-    if (native) { toast(`${list.length} saved to Photos`); haptic('success'); }
+    if (native) { toast(`${count(list.length, 'photo')} saved to Photos`); haptic('success'); }
     else if (navigator.canShare?.({ files })) { toast('Ready', 800); try { await navigator.share({ files }); } catch { /* cancelled */ } }
     else { for (const f of files) { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); await sleep(250); } toast('Saved to Downloads'); }
     if (this.selecting) this.setSelecting(false);
@@ -242,6 +350,7 @@ const SL = {
   grain: ['Amount', 0, 100, 1, String], grainSize: ['Size', 0, 100, 1, String], grainRough: ['Roughness', 0, 100, 1, String],
   sharpen: ['Amount', 0, 150, 1, String], sharpenRadius: ['Radius', 0.5, 3, 0.1, v => v.toFixed(1)], sharpenMask: ['Masking', 0, 100, 1, String],
   noise: ['Luminance', 0, 100, 1, String], colorNoise: ['Color', 0, 100, 1, String],
+  gradeBlend: ['Blending', 0, 100, 1, String], gradeBalance: ['Balance', -100, 100, 1, pm],
   angle: ['Straighten', -45, 45, 0.1, v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(1) + '°'],
 };
 const HUE_COLORS = { red: '#e5484d', orange: '#f08c2e', yellow: '#e9c53a', green: '#46a758', aqua: '#2fb8b0', blue: '#3e7bfa', purple: '#8e4ec6', magenta: '#d6409f' };
@@ -296,7 +405,7 @@ class Editor {
     const k = 420 / Math.min(this.src.width, this.src.height);     // short edge ≥ 420 so portrait strip tiles stay sharp
     this.small = await createImageBitmap(this.src, { resizeWidth: Math.round(this.src.width * k), resizeHeight: Math.round(this.src.height * k), resizeQuality: 'high' });
     if (!this.dev) this.dev = new Developer(this.canvas, { colorSpace: renderer().p3 ? 'display-p3' : 'srgb' });
-    this.baseKey = null; this.filmStrip = null; this.analysis = null;
+    this.baseKey = null; this.devKey = null; this.filmDev = null; this.filmStrip = null; this.analysis = null; this.zone = 'shadows';
     await this.ensureBase();
     this.panel(); this.draw(); this.busy(false);
   }
@@ -339,11 +448,15 @@ class Editor {
   }
   async more() {
     const a = await actionSheet({ actions: [
-      { label: 'Copy Edits', value: 'copy' }, { label: 'Paste Edits', value: 'paste' },
+      { label: 'Copy Edits', value: 'copy' }, { label: 'Paste Edits', value: 'paste' }, { label: 'Save as Preset', value: 'preset' },
       ...(this.lookMode ? [] : [{ label: 'Save to Photos', value: 'export' }]),
       { label: 'Reset All', value: 'reset', destructive: true }] });
     if (a === 'copy') { clipboard = lookOf(this.state); localStorage.setItem('pardus.clip', JSON.stringify(clipboard)); toast('Edits copied'); }
     if (a === 'paste') { if (!clipboard) return toast('Nothing copied yet'); this.state = withLook(this.state, clipboard); this.state.adjust = cloneAdjust(this.state.adjust); await this.ensureBase(); this.commit(); this.panel(); this.draw(); toast('Edits pasted'); }
+    if (a === 'preset') {
+      const name = await askText({ title: 'New Preset', message: 'Saves the film and adjustments, not the crop.', placeholder: 'Name', value: this.state.film ? stockOf(this.state.film.stock).name + ' look' : 'My look', ok: 'Save' });
+      if (name) { const list = presets.all(); list.unshift({ name, look: lookOf(this.state) }); presets.save(list.slice(0, 24)); toast('Preset saved'); haptic('success'); if (this.tool === 'film') this.panel(); }
+    }
     if (a === 'reset') { this.state = { film: null, adjust: cloneAdjust({}) }; await this.ensureBase(); this.commit(); this.panel(); this.draw(); }
     if (a === 'export') {
       this.busy(true); toast('Developing full size…', 20000);
@@ -356,11 +469,16 @@ class Editor {
 
   // ---------------------------------------------------------------- rendering
   async ensureBase() {
-    const f = this.state.film, key = f ? JSON.stringify({ ...f, ev: f.ev }) : 'none';
+    const f = this.state.film, devKey = f ? JSON.stringify({ ...f, amount: null }) : 'none', key = devKey + '|' + (f?.amount ?? 100);
     if (key === this.baseKey) return;
-    this.baseKey = key; this.busy(true);
-    const base = f ? await developFilm(this.src, f, { maxLong: 2048, crop: false, seed: 7 }) : this.src;
-    if (key !== this.baseKey) return;
+    this.baseKey = key;
+    if (devKey !== this.devKey) {          // the film develop is the slow part; the Amount only re-mixes it
+      this.busy(true);
+      const d = f ? await developFilm(this.src, f, { maxLong: 2048, crop: false, seed: 7 }) : null;
+      if (key !== this.baseKey) return;
+      this.devKey = devKey; this.filmDev = d;
+    }
+    const base = f ? mixFilm(this.src, this.filmDev, f.amount) : this.src;
     this.base = base; this.dev.setInput(base); this.analysis = null; this.busy(false);
   }
   draw(fast = false) {
@@ -420,7 +538,10 @@ class Editor {
       ${this.showCurve ? this.curveHTML() : '<canvas class="hist" aria-hidden="true"></canvas>'}${sl(['exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks'])}`;
     if (this.tool === 'color') b.innerHTML = `<div class="lr-head">White balance</div>${sl(['temp', 'tint'])}<div class="lr-head">Presence</div>${sl(['vibrance', 'saturation'])}
       <div class="lr-head">Color mixer</div><div class="ed-sub">${HUES.map(h => `<button class="chip" data-hue="${h}" aria-pressed="${h === this.hue}" aria-label="${h}"><span class="dot" style="background:${HUE_COLORS[h]}"></span>${h[0].toUpperCase() + h.slice(1)}</button>`).join('')}</div>
-      ${['h', 's', 'l'].map(c => this.sliderHTML(`hsl.${this.hue}.${c}`)).join('')}`;
+      ${['h', 's', 'l'].map(c => this.sliderHTML(`hsl.${this.hue}.${c}`)).join('')}
+      <div class="lr-head">Color grading</div><div class="ed-sub">${ZONES.map(z => `<button class="chip" data-zone="${z}" aria-pressed="${z === this.zone}">${z[0].toUpperCase() + z.slice(1)}</button>`).join('')}</div>
+      <div class="grade"><canvas class="wheel" aria-label="${this.zone} hue and saturation"></canvas><div class="grade-read num"></div></div>
+      ${this.sliderHTML(`grade.${this.zone}.l`)}${this.sliderHTML('gradeBlend')}${this.sliderHTML('gradeBalance')}`;
     if (this.tool === 'effects') b.innerHTML = `${sl(['texture', 'clarity', 'dehaze'])}<div class="lr-head">Vignette</div>${sl(['vignette', 'vigMid', 'vigFeather', 'vigRound'])}<div class="lr-head">Grain</div>${sl(['grain', 'grainSize', 'grainRough'])}`;
     if (this.tool === 'detail') b.innerHTML = `<div class="lr-head">Sharpening</div>${sl(['sharpen', 'sharpenRadius', 'sharpenMask'])}<div class="lr-head">Noise reduction</div>${sl(['noise', 'colorNoise'])}`;
     if (this.tool === 'crop') b.innerHTML = `<div class="ed-sub">${ASPECTS.filter(x => x[0] !== 'frame' || this.state.film).map(([k, l]) => `<button class="chip" data-aspect="${k}" aria-pressed="${k === this.aspect}">${l}</button>`).join('')}</div>
@@ -434,11 +555,13 @@ class Editor {
     const strip = `<div class="strip" role="radiogroup" aria-label="Film">
       <button data-film="none" aria-pressed="${!f}"><span class="none">${ic('i-close')}</span><span>None</span></button>
       ${ORDER.map(id => `<button data-film="${id}" aria-pressed="${f?.stock === id}"><canvas width="148" height="196" data-strip="${id}"></canvas><span>${esc(stockOf(id).name)}</span></button>`).join('')}</div>`;
-    if (!f) return strip + `<p class="footnote" style="padding:6px 18px">Choose a film to develop this photo on it. Your other edits apply on top.</p>`;
+    const mine = presets.all(), pre = mine.length ? `<div class="lr-head" style="padding-left:18px">Your presets</div><div class="ed-sub" style="padding:0 18px 4px">${mine.map((p, i) => `<button class="chip" data-preset="${i}">${esc(p.name)}</button>`).join('')}</div>` : '';
+    if (!f) return strip + pre + `<p class="footnote" style="padding:6px 18px">Choose a film to develop this photo on it. Your other edits apply on top.</p>`;
     const st = stockOf(f.stock), fmt = formatOf(f), [l1, l2] = filmLines(f);
     const seg = (name, opts, cur) => `<div class="seg" role="group" aria-label="${name}" style="margin:6px 0 4px">${opts.map(([v, l]) => `<button data-fset="${name}" data-v="${v}" aria-pressed="${String(v) === String(cur)}">${esc(l)}</button>`).join('')}</div>`;
-    return strip + `<div class="ed-film-opts">
+    return strip + pre + `<div class="ed-film-opts">
       <div class="film-line"><b>${esc(st.name)}</b><span>${esc(l1)} · ${esc(l2)}</span></div>
+      ${this.sliderHTML('film.amount')}
       ${st.formats.length > 1 ? seg('format', st.formats.map(k => [k, FORMATS[k].name]), fmt) : ''}
       ${seg('light', LIGHTS.map(l => [l[0], l[1]]), f.light)}
       ${seg('push', [[-1, 'Pull'], [0, 'Normal'], [1, 'Push 1'], [2, 'Push 2']], f.push)}
@@ -460,7 +583,8 @@ class Editor {
   // value access: 'exposure', 'hsl.red.h', 'film.grain'
   get(k) {
     const p = k.split('.');
-    if (p[0] === 'film') { const f = this.state.film; return p[1] === 'age' ? (f.age ?? stockOf(f.stock).defaultAge ?? 0) : f[p[1]]; }
+    if (p[0] === 'film') { const f = this.state.film; return p[1] === 'age' ? (f.age ?? stockOf(f.stock).defaultAge ?? 0) : p[1] === 'amount' ? (f.amount ?? 100) : f[p[1]]; }
+    if (p[0] === 'grade') return this.state.adjust.grade[p[1]][p[2]];
     if (p[0] === 'hsl') return this.state.adjust.hsl[p[1]][p[2]];
     return this.state.adjust[k];
   }
@@ -468,12 +592,15 @@ class Editor {
     const p = k.split('.');
     if (p[0] === 'film') this.state.film[p[1]] = v;
     else if (p[0] === 'hsl') this.state.adjust.hsl[p[1]][p[2]] = v;
+    else if (p[0] === 'grade') this.state.adjust.grade[p[1]][p[2]] = v;
     else this.state.adjust[k] = v;
   }
   spec(k) {
     const p = k.split('.');
     if (p[0] === 'hsl') return [{ h: 'Hue', s: 'Saturation', l: 'Luminance' }[p[2]], -100, 100, 1, pm, 0];
+    if (p[0] === 'grade') return ['Luminance', -100, 100, 1, pm, 0];
     if (p[0] === 'film') return ({
+      amount: ['Amount', 0, 100, 1, v => String(Math.round(v)), 100],
       ev: ['Film exposure', -3, 3, 1 / 3, v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(1), 0], grain: ['Film grain', 0, 2, 0.1, v => v.toFixed(1) + '×', 1],
       halation: ['Glow', 0, 3, 0.1, v => v.toFixed(1) + '×', 1], lens: ['Lens character', 0, 2, 0.1, v => v.toFixed(1) + '×', 1],
       age: ['Age', 0, 6, 0.5, v => (v ? `${v} dec.` : 'New'), stockOf(this.state.film.stock).defaultAge ?? 0] })[p[1]];
@@ -499,6 +626,13 @@ class Editor {
       await this.ensureBase(); this.commit(); const sc = b.querySelector('.strip').scrollLeft; this.panel(); b.querySelector('.strip').scrollLeft = sc; this.draw();
     }));
     b.querySelectorAll('[data-hue]').forEach(x => x.addEventListener('click', () => { this.hue = x.dataset.hue; haptic('select'); this.panel(); }));
+    b.querySelectorAll('[data-zone]').forEach(x => x.addEventListener('click', () => { this.zone = x.dataset.zone; haptic('select'); const sc = b.scrollTop; this.panel(); b.scrollTop = sc; }));
+    b.querySelectorAll('[data-preset]').forEach(x => x.addEventListener('click', async () => {
+      const p = presets.all()[+x.dataset.preset]; if (!p) return;
+      this.state = withLook(this.state, p.look); this.state.adjust = cloneAdjust(this.state.adjust); haptic('select');
+      await this.ensureBase(); this.commit(); this.panel(); this.draw(); toast(p.name, 1000);
+    }));
+    if (this.tool === 'color') this.wireWheel();
     b.querySelectorAll('[data-aspect]').forEach(x => x.addEventListener('click', () => { this.aspect = x.dataset.aspect; haptic('select'); this.applyAspect(); this.commit(); this.panel(); this.draw(); }));
     const act = {
       auto: () => {
@@ -538,6 +672,7 @@ class Editor {
       if (Math.abs(v - def) < 1e-6 && Math.abs(this.get(k) - def) > 1e-6) haptic('select');
       this.set(k, v); show(v);
       if (!isFilm) this.draw(fast);
+      else if (k === 'film.amount') this.ensureBase().then(() => this.draw(true));
       if (k === 'angle' && this.state.adjust.crop) this.state.adjust.crop = null;
     };
     let d = null, lastTap = 0;
@@ -562,6 +697,45 @@ class Editor {
     if (k.startsWith('film.')) { await this.ensureBase(); }
     this.commit(); this.draw();
   }
+  // ---------------------------------------------------------------- colour grading wheel (hue round the rim, saturation out from the middle)
+  wireWheel() {
+    const c = this.body.querySelector('.wheel'); if (!c) return;
+    const read = this.body.querySelector('.grade-read'), z = () => this.state.adjust.grade[this.zone];
+    const paint = () => {
+      const size = c.clientWidth, dpr = Math.min(devicePixelRatio || 1, 3); c.width = c.height = size * dpr;
+      const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const r = size / 2 - 3, cx = size / 2;
+      if (g.createConicGradient) {
+        const cg = g.createConicGradient(0, cx, cx);
+        for (let i = 0; i <= 12; i++) cg.addColorStop(i / 12, `hsl(${(360 - i * 30) % 360} 80% 56%)`);
+        g.fillStyle = cg;
+      } else g.fillStyle = '#777';
+      g.beginPath(); g.arc(cx, cx, r, 0, Math.PI * 2); g.fill();
+      const rg = g.createRadialGradient(cx, cx, 0, cx, cx, r); rg.addColorStop(0, 'rgba(70,70,72,1)'); rg.addColorStop(1, 'rgba(70,70,72,0)');
+      g.fillStyle = rg; g.beginPath(); g.arc(cx, cx, r, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = 'rgba(255,255,255,.15)'; g.lineWidth = 1; g.beginPath(); g.arc(cx, cx, r, 0, Math.PI * 2); g.stroke();
+      const v = z(), a = v.h * Math.PI / 180, d = v.s / 100 * r, x = cx + Math.cos(a) * d, y = cx - Math.sin(a) * d;
+      g.fillStyle = v.s ? `hsl(${v.h} 80% 56%)` : 'rgba(70,70,72,1)'; g.strokeStyle = '#fff'; g.lineWidth = 2.5;
+      g.beginPath(); g.arc(x, y, 9, 0, Math.PI * 2); g.fill(); g.stroke();
+      read.textContent = v.s ? `Hue ${Math.round(v.h)}°  ·  Saturation ${Math.round(v.s)}` : 'Drag from the middle to tint';
+    };
+    paint();
+    let drag = false, lastTap = 0;
+    const set = e => {
+      const b = c.getBoundingClientRect(), r = b.width / 2 - 3, dx = e.clientX - b.left - b.width / 2, dy = e.clientY - b.top - b.height / 2;
+      const v = z(); v.h = Math.round(((Math.atan2(-dy, dx) * 180 / Math.PI) + 360) % 360); v.s = Math.round(Math.min(1, Math.hypot(dx, dy) / r) * 100);
+      paint(); this.draw(true);
+    };
+    c.addEventListener('pointerdown', e => {
+      const now = performance.now();
+      if (now - lastTap < 300) { Object.assign(z(), { h: 0, s: 0 }); lastTap = 0; paint(); this.commit(); this.draw(); haptic('select'); return; }
+      lastTap = now; drag = true; c.setPointerCapture(e.pointerId); set(e);
+    });
+    c.addEventListener('pointermove', e => { if (drag) set(e); });
+    const end = () => { if (!drag) return; drag = false; this.commit(); this.draw(); };
+    c.addEventListener('pointerup', end); c.addEventListener('pointercancel', end);
+  }
+
   // ---------------------------------------------------------------- tone curve
   curveHTML() {
     return `<div class="ed-sub">${[['rgb', 'RGB'], ['r', 'Red'], ['g', 'Green'], ['b', 'Blue']].map(([k, l]) => `<button class="chip" data-ch="${k}" aria-pressed="${k === this.curveCh}">${l}</button>`).join('')}</div>

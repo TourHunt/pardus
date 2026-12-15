@@ -2,9 +2,10 @@
 //   photos:   { id, ts, source: 'camera'|'import', projectId|null, name, original: Blob, render: Blob|null,
 //               thumb: Blob|null, edit: { film: {...}|null, adjust: {...} }, w, h }
 //   projects: { id, name, created, updated, look: edit|null }
+//   posts:    { id, created, updated, doc: {...studio document}, cover: Blob|null }   (version 3, Studio)
 // Version 1 had a single 'roll' store of developed JPEGs; it is migrated into photos on upgrade.
 
-const DB = 'pardus', VERSION = 2;
+const DB = 'pardus', VERSION = 3;
 let dbp = null;
 function open() {
   dbp ??= new Promise((res, rej) => {
@@ -16,6 +17,7 @@ function open() {
         s.createIndex('project', 'projectId'); s.createIndex('ts', 'ts');
       }
       if (!db.objectStoreNames.contains('projects')) db.createObjectStore('projects', { keyPath: 'id', autoIncrement: true });
+      if (!db.objectStoreNames.contains('posts')) db.createObjectStore('posts', { keyPath: 'id', autoIncrement: true });
       if (e.oldVersion >= 1 && db.objectStoreNames.contains('roll')) {
         const photos = tx.objectStore('photos');
         tx.objectStore('roll').openCursor().onsuccess = ev => {
@@ -58,6 +60,15 @@ export const projects = {
   put: p => tx('projects', 'readwrite', s => s.put({ ...p, updated: Date.now() })),
   all: async () => (await tx('projects', 'readonly', s => s.getAll())).sort((a, b) => b.updated - a.updated),
   async del(id) { for (const p of await photos.inProject(id)) await photos.patch(p.id, { projectId: null }); return tx('projects', 'readwrite', s => s.delete(id)); },
+};
+
+// Studio posts: a layout document plus a small cover image. Newest edit first.
+export const posts = {
+  add: p => tx('posts', 'readwrite', s => s.add({ created: Date.now(), updated: Date.now(), cover: null, ...p })),
+  get: id => tx('posts', 'readonly', s => s.get(id)),
+  put: p => tx('posts', 'readwrite', s => s.put({ ...p, updated: Date.now() })),
+  del: id => tx('posts', 'readwrite', s => s.delete(id)),
+  all: async () => (await tx('posts', 'readonly', s => s.getAll())).sort((a, b) => b.updated - a.updated),
 };
 
 // Object URLs for blobs shown on screen, revoked when replaced so long sessions don't leak memory.

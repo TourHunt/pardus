@@ -3,6 +3,7 @@ const VERSION = '__VERSION__';
 const SHELL = [
   './', 'index.html', 'app.css', 'app.js', 'manifest.webmanifest',
   'film.js', 'ui.js', 'store.js', 'night.js', 'pipeline.js', 'darkroom.js',
+  'camera.js', 'studio.js', 'studio.css',
   'engine/model.js', 'engine/gl.js', 'engine/spectral.js', 'engine/stocks.js', 'engine/develop.js',
   'brand/mark.js', 'brand/intro.js', 'brand/panther.js', 'brand/latent.js',
   'fonts/jost-latin.woff2', 'samples/sample.jpg',

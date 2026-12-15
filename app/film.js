@@ -76,6 +76,14 @@ export async function developFilm(src, film, { maxLong = 4096, crop = true, onPr
   });
   return out;
 }
+/** The film's strength, like a Lightroom profile's Amount: the developed picture over the original at amount/100. */
+export function mixFilm(src, dev, amount) {
+  if (amount == null || amount >= 100 || !dev) return dev;
+  const c = document.createElement('canvas'); c.width = dev.width; c.height = dev.height;
+  const g = c.getContext('2d', { colorSpace: renderer().p3 ? 'display-p3' : 'srgb' });
+  g.drawImage(src, 0, 0, c.width, c.height); g.globalAlpha = Math.max(0, amount) / 100; g.drawImage(dev, 0, 0);
+  return c;
+}
 /** A small developed picture, synchronously (thumbnails, film strips). */
 export function developSmall(src, film, outW = 240, crop = true) {
   const r = renderer(), P = params(film);

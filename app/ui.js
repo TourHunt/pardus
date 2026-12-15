@@ -30,6 +30,27 @@ export function actionSheet({ title = '', message = '', actions = [] }) {
   });
 }
 
+/** iOS-style alert with one text field. Resolves with the trimmed text, or null on Cancel. */
+export function askText({ title, message = '', value = '', placeholder = '', ok = 'Save' }) {
+  const el = document.createElement('div'); el.className = 'alert-wrap';
+  el.innerHTML = `<form class="alert" role="dialog" aria-modal="true" aria-label="${esc(title)}"><b>${esc(title)}</b>${message ? `<p>${esc(message)}</p>` : ''}
+    <input type="text" enterkeyhint="done" autocomplete="off" autocapitalize="words" value="${esc(value)}" placeholder="${esc(placeholder)}">
+    <div class="alert-btns"><button type="button" data-v="cancel">Cancel</button><button type="submit" class="strong">${esc(ok)}</button></div></form>`;
+  document.body.appendChild(el);
+  const input = el.querySelector('input'), form = el.querySelector('form'), btn = form.querySelector('.strong');
+  const sync = () => { btn.disabled = !input.value.trim(); }; sync(); input.addEventListener('input', sync);
+  requestAnimationFrame(() => { el.classList.add('on'); input.focus(); input.select(); });
+  return new Promise(res => {
+    const done = v => { el.classList.remove('on'); input.blur(); setTimeout(() => el.remove(), 220); res(v); };
+    form.addEventListener('submit', e => { e.preventDefault(); if (input.value.trim()) done(input.value.trim()); });
+    form.querySelector('[data-v="cancel"]').addEventListener('click', () => done(null));
+  });
+}
+
+let infoP = null;
+/** What the app around the page can do ({} in Safari). */
+export const nativeInfo = () => (infoP ??= native ? nativeCall({ cmd: 'info' }).catch(() => ({})) : Promise.resolve({}));
+
 async function blobToBase64(blob) {
   const buf = new Uint8Array(await blob.arrayBuffer()); let s = '';
   for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));

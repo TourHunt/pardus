@@ -17,10 +17,13 @@ await page.addInitScript(() => {
   window.webkit = { messageHandlers: { pardus: { postMessage: async msg => {
     const { cmd, data, ...rest } = msg;
     window.__calls.push(cmd + (data ? `(${data.length} b64)` : Object.keys(rest).length ? JSON.stringify(rest) : ''));
-    if (cmd === 'capture') return { url: '/samples/sample.jpg', saved: !!msg.save };
+    if (cmd === 'capture') { setTimeout(() => dispatchEvent(new CustomEvent('pardus-camera', { detail: { type: 'shutter' } })), 60); return { url: '/samples/sample.jpg', saved: !!msg.save, w: 480, h: 640 }; }
+    if (cmd === 'cam.start') return { facing: msg.facing, zooms: [0.5, 1, 2], minZoom: 0.5, maxZoom: 10, flash: true, z: 1 };
+    if (cmd === 'cam.zoom') return { z: msg.z };
+    if (cmd === 'pick') return { items: [{ url: '/samples/sample.jpg', name: 'Picked', w: 480, h: 640 }] };
     if (cmd === 'save') return { saved: true };
     if (cmd === 'moon') return { url: '/samples/sample.jpg' };
-    if (cmd === 'info') return { native: true, version: '1.0' };
+    if (cmd === 'info') return { native: true, version: '1.0', camera: 2 };
     return { ok: true };
   } } } };
 });
@@ -36,6 +39,10 @@ await page.click('.mode[data-mode="film"]'); await page.waitForTimeout(800);
 await page.click('#shutter'); await page.waitForTimeout(9000);
 const calls = await page.evaluate(() => window.__calls);
 const caps = calls.filter(c => c.startsWith('capture'));
+if (!calls.some(c => c.startsWith('cam.start'))) await fail('native camera never started');
+if (!calls.some(c => c.startsWith('cam.layout') && c.includes('"visible":true'))) await fail('native preview never shown');
+if (!calls.some(c => c.startsWith('cam.frames') && c.includes('"on":true'))) await fail('film mode did not ask for frames');
+if (!caps[0]?.includes('"aspect":"3:4"')) await fail('photo capture should send its aspect');
 if (caps.length !== 2) await fail('expected two captures');
 if (!caps[0].includes('"save":true') || !caps[1].includes('"save":false')) await fail('photo capture should save natively, film capture should not');
 if (!calls.some(c => c.startsWith('save('))) await fail('developed film photo was not saved');
@@ -43,6 +50,16 @@ if (!calls.some(c => c.startsWith('save('))) await fail('developed film photo wa
 await page.click('#btn-roll'); await page.waitForTimeout(1500);
 const title = await page.textContent('#vw-title');
 await page.click('#vw-close'); await page.waitForTimeout(400);
+// darkroom: add from iPhone goes through the native picker
+await page.click('.mode[data-mode="darkroom"]'); await page.waitForTimeout(900);
+await page.click('#screen-darkroom [data-tab="all"]'); await page.waitForTimeout(700);
+const before = await page.$$eval('#screen-darkroom [data-photo]', x => x.length);
+await page.click('#screen-darkroom [data-a="select"]').catch(() => {}); await page.click('#screen-darkroom [data-a="select"]').catch(() => {});
+await page.click('#screen-darkroom [data-a="add"]'); await page.waitForTimeout(400);
+await page.click('.action-sheet button[data-i="0"]'); await page.waitForTimeout(3000);
+const after = await page.$$eval('#screen-darkroom [data-photo]', x => x.length);
+if (after !== before + 1) await fail('picked photo was not added (' + before + ' → ' + after + ')');
+await page.click('#screen-darkroom [data-a="back"]'); await page.waitForTimeout(800);
 // night sky → moon → editor opens on the result
 await page.click('.mode[data-mode="sky"]'); await page.waitForTimeout(800);
 const buttons = await page.$$eval('.sky-go', b => b.map(x => x.textContent));

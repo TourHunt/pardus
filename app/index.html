@@ -15,11 +15,14 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="preload" href="fonts/jost-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="studio.css">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-flash" viewBox="0 0 24 24"><path d="M13.2 2.8 5.6 13.2h5.6l-1 8 7.8-10.6h-5.7l.9-7.8Z"/></symbol>
   <symbol id="i-flash-off" viewBox="0 0 24 24"><path d="M13.2 2.8 10.4 6.6M8.2 9.6l-2.6 3.6h5.6l-1 8 4.1-5.6M15.6 13l1.8-2.4h-4.3"/><path d="M4 4l16 16"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M4.7 4.7l1.6 1.6M17.7 17.7l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.7 19.3l1.6-1.6M17.7 6.3l1.6-1.6"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3.5 8.5 4.5-8.5 4.5L3.5 8Z"/><path d="m3.5 12 8.5 4.5 8.5-4.5M3.5 16l8.5 4.5 8.5-4.5"/></symbol>
   <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19.4 14.8A7.9 7.9 0 0 1 9.2 4.6a7.9 7.9 0 1 0 10.2 10.2Z"/></symbol>
   <symbol id="i-sky" viewBox="0 0 24 24"><path d="M17.6 15.6A6.6 6.6 0 0 1 9 7a6.6 6.6 0 1 0 8.6 8.6Z"/><path d="M18 3.5v3M16.5 5h3M20.5 9v2M19.5 10h2"/></symbol>
   <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
@@ -43,7 +46,7 @@
   <symbol id="i-light" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.8v2M12 19.2v2M2.8 12h2M19.2 12h2M5.5 5.5l1.4 1.4M17.1 17.1l1.4 1.4M5.5 18.5l1.4-1.4M17.1 6.9l1.4-1.4"/></symbol>
   <symbol id="i-color" viewBox="0 0 24 24"><circle cx="9" cy="9.5" r="5"/><circle cx="15" cy="9.5" r="5"/><circle cx="12" cy="14.5" r="5"/></symbol>
   <symbol id="i-effects" viewBox="0 0 24 24"><path d="M12 3.5 13.8 9l5.7.2-4.5 3.5 1.6 5.5L12 15l-4.6 3.2L9 12.7 4.5 9.2l5.7-.2L12 3.5Z"/></symbol>
-  <symbol id="i-detail" viewBox="0 0 24 24"><path d="M12 3.5 20.5 19h-17L12 3.5Z"/><path d="M12 9.5v4M12 16.2v.3"/></symbol>
+  <symbol id="i-detail" viewBox="0 0 24 24"><path d="M12 4 20 19H4L12 4Z"/><path d="M12 9.5 16.8 18.5M12 9.5 7.2 18.5" stroke-width="1.2"/></symbol>
   <symbol id="i-crop" viewBox="0 0 24 24"><path d="M7 3v14h14"/><path d="M3 7h14v14"/></symbol>
   <symbol id="i-rotate" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.6"/><path d="M4 4v4.6h4.6"/></symbol>
   <symbol id="i-mirror" viewBox="0 0 24 24"><path d="M12 3v18" stroke-dasharray="2 2.4"/><path d="M9 7 4 17h5V7ZM15 7l5 10h-5V7Z"/></symbol>
@@ -55,6 +58,21 @@
   <symbol id="i-curve" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="2.5"/><path d="M6 18c4.5 0 4-12 12-12"/></symbol>
   <symbol id="i-hist" viewBox="0 0 24 24"><path d="M3.5 19.5h17"/><path d="M5 19.5c1.5-5 2.5-9 4-9s2 5 3.5 5 2.5-9 4.5-9 2 8 2.5 13"/></symbol>
   <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M4.5 19.5l1-4L15.8 5.2a2 2 0 0 1 2.9 0l.1.1a2 2 0 0 1 0 2.9L8.5 18.5l-4 1Z"/></symbol>
+  <symbol id="i-studio" viewBox="0 0 24 24"><rect x="2.5" y="6" width="7" height="12" rx="1.6"/><rect x="9.5" y="6" width="7" height="12" rx="1.6"/><path d="M16.5 7.6h2.4c.9 0 1.6.7 1.6 1.6v5.6c0 .9-.7 1.6-1.6 1.6h-2.4"/></symbol>
+  <symbol id="i-layout" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M12 4v16M12 12h8"/></symbol>
+  <symbol id="i-type" viewBox="0 0 24 24"><path d="M3.5 18.5 8.2 6h.6l4.7 12.5M5.2 14.2h6.6"/><path d="M15 11.2c.5-.9 1.4-1.4 2.6-1.4 1.7 0 2.9 1 2.9 2.8v5.9M20.5 15c-.6-.4-1.5-.6-2.6-.6-1.6 0-2.9.8-2.9 2.1 0 1.2 1 2 2.3 2 1.5 0 2.6-.8 3.2-1.9"/></symbol>
+  <symbol id="i-style" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17Z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-slides" viewBox="0 0 24 24"><rect x="3" y="6" width="12.5" height="14" rx="2"/><path d="M8.5 3.5h10.2c1 0 1.8.8 1.8 1.8v10.2"/></symbol>
+  <symbol id="i-aspect" viewBox="0 0 24 24"><rect x="5" y="3.5" width="14" height="17" rx="2.5"/><path d="M8.5 7v3M8.5 7h3M15.5 17v-3M15.5 17h-3"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7.5 5.2v13.6c0 .8.9 1.3 1.6.8l10.3-6.8c.6-.4.6-1.2 0-1.6L9.1 4.4c-.7-.5-1.6 0-1.6.8Z"/></symbol>
+  <symbol id="i-float" viewBox="0 0 24 24"><rect x="3.5" y="5" width="12" height="10" rx="2"/><rect x="9" y="9.5" width="11.5" height="9.5" rx="2" fill="currentColor" fill-opacity=".18"/></symbol>
+  <symbol id="i-swap" viewBox="0 0 24 24"><path d="M7 4.5 3.5 8 7 11.5M3.5 8h13M17 12.5l3.5 3.5-3.5 3.5M20.5 16h-13"/></symbol>
+  <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V5.5C4 4.7 4.7 4 5.5 4H9M15 4h3.5c.8 0 1.5.7 1.5 1.5V9M20 15v3.5c0 .8-.7 1.5-1.5 1.5H15M9 20H5.5c-.8 0-1.5-.7-1.5-1.5V15"/><rect x="8.5" y="8.5" width="7" height="7" rx="1.2"/></symbol>
+  <symbol id="i-front" viewBox="0 0 24 24"><rect x="3.5" y="9" width="11.5" height="11.5" rx="2" stroke-dasharray="2.2 2.2"/><rect x="9" y="3.5" width="11.5" height="11.5" rx="2" fill="currentColor" fill-opacity=".18"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><rect x="9" y="3.5" width="11.5" height="11.5" rx="2" stroke-dasharray="2.2 2.2"/><rect x="3.5" y="9" width="11.5" height="11.5" rx="2" fill="currentColor" fill-opacity=".18"/></symbol>
+  <symbol id="i-align-left" viewBox="0 0 24 24"><path d="M4 6h16M4 10h10M4 14h16M4 18h10"/></symbol>
+  <symbol id="i-align-center" viewBox="0 0 24 24"><path d="M4 6h16M7 10h10M4 14h16M7 18h10"/></symbol>
+  <symbol id="i-align-right" viewBox="0 0 24 24"><path d="M4 6h16M10 10h10M4 14h16M10 18h10"/></symbol>
 </svg>
 
 <!-- ============================================================ camera ============================================================ -->
@@ -73,17 +91,21 @@
   <div class="viewfinder" id="vfbox">
     <video id="vid" playsinline muted aria-hidden="true"></video>
     <canvas id="vf" aria-label="Viewfinder"></canvas>
-    <canvas id="vf-hold" aria-hidden="true" hidden></canvas>
     <div class="grid-lines" id="grid-lines" aria-hidden="true" hidden><i></i><i></i><i></i><i></i></div>
+    <div class="level" id="level" aria-hidden="true" hidden><i class="l"></i><i class="m"></i><i class="r"></i></div>
+    <div class="focus" id="focus" aria-hidden="true"><i class="box"></i><i class="sun"><svg class="i"><use href="#i-sun"/></svg></i></div>
     <div class="vf-top">
+      <div class="badge" id="lock-badge" hidden>AE/AF Lock</div>
       <div class="badge" id="night-badge" hidden><svg class="i"><use href="#i-moon"/></svg><span>Night</span></div>
       <div class="badge ev" id="ev-badge" hidden><svg class="i"><use href="#i-ev"/></svg><span class="num" id="ev-badge-v">+0.3</span></div>
+      <div class="badge dev" id="dev-pill" hidden><i class="dev-spin" aria-hidden="true"></i><span id="dev-text">Developing</span></div>
     </div>
     <div class="film-info" id="film-info" aria-live="polite"><b id="fi-a">ISO 40 · Slide film</b><span id="fi-b">Made for indoor light</span></div>
     <div class="vf-bottom">
       <div class="hint" id="hint" aria-live="polite"></div>
-      <div class="zooms" id="zooms" role="group" aria-label="Lens" hidden></div>
+      <div class="zooms" id="zooms" role="group" aria-label="Zoom" hidden></div>
     </div>
+    <div class="zoom-wheel" id="zoom-wheel" aria-hidden="true"><canvas></canvas><b class="num" id="zoom-read">1×</b></div>
     <div class="capture-progress" id="cap-progress" hidden><i></i><span id="cap-text">Hold still</span></div>
     <div class="flash" id="flash"></div>
     <div class="gate-msg" id="gate-msg" hidden>
@@ -95,6 +117,9 @@
 
   <div class="panel">
     <div class="ctl-row">
+      <div class="aspect" id="aspect" role="group" aria-label="Aspect ratio">
+        <button data-aspect="1:1" aria-pressed="false">1:1</button><button data-aspect="4:3" aria-pressed="true">4:3</button><button data-aspect="16:9" aria-pressed="false">16:9</button>
+      </div>
       <button class="film-pill" id="btn-film" aria-haspopup="dialog"><b id="pill-stock">Kodachrome 40</b><span id="pill-format">Super 8</span><svg class="i"><use href="#i-chev-down"/></svg></button>
       <div class="dial" id="dial" role="slider" aria-label="Exposure" aria-valuemin="-3" aria-valuemax="3" aria-valuenow="0" tabindex="0" hidden><canvas></canvas></div>
     </div>
@@ -151,6 +176,9 @@
 
 <!-- ============================================================ darkroom ============================================================ -->
 <section class="screen" id="screen-darkroom" aria-label="Darkroom"></section>
+
+<!-- ============================================================ studio ============================================================ -->
+<section class="screen" id="screen-studio" aria-label="Studio"></section>
 
 <!-- ============================================================ night sky ============================================================ -->
 <section class="screen" id="screen-sky" aria-labelledby="sky-title">

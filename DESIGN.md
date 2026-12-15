@@ -81,8 +81,14 @@ The viewfinder starts below the island row. Its height fits its aspect (3:4 for 
 
 - **Modes:** Darkroom · Photo · Film · Sky. They sit on a swipeable carousel under the control row, and the viewfinder also takes swipes.
 - **Photo:** the best plain camera.
-  - Native uses the triple or dual-wide virtual device, with real zoom (.5/1/2), exposure bias and flash.
+  - Native (`camera: 2`): one persistent AVCaptureSession (`ios/Pardus/CameraEngine.swift`). Its preview layer sits *behind* a transparent web view, at the rect the page sends with `cam.layout`. Shots come from that running session, so the preview never freezes. The full contract is in `app/camera.js` and the Swift files.
+  - Safari falls back to getUserMedia (`WebCamera` in `app/camera.js`).
   - It saves straight to Photos.
+- **Aspect:** 4:3 · 1:1 · 16:9, a plain segmented control under the picture. 1:1 is centred in the 3:4 box. 16:9 runs full width from below the island and overlaps the panel (`.cam.tall`, `--overlap`), and the panel goes to a gradient. Native crops in Swift (3:4, 1:1 or 9:16).
+- **Zoom, like the Camera app:** lens chips (.5 / 1 / 2, plus 3 on Pro models). The active chip reads the exact value ("1.5×"). Pinch anywhere on the viewfinder. Long-press or drag on the chips to open the zoom wheel, an arc on a log scale. Crossing a lens gives a haptic tick.
+- **Focus and exposure:** tap to focus (yellow box with a sun). Dragging vertically after a tap sets EV. Long press (600ms) gives AE/AF Lock with a badge.
+- **Composition settings:** aspect, rule-of-thirds grid, level. The level line comes from `devicemotion`, shows only within 20° of level, and turns amber with a haptic within 1°.
+- **Capture feedback:** a shot never blocks the shutter. The thumbnail shows a ring until its image is decoded, then crossfades. A "Developing" pill counts film renders still in progress.
 - **Film:** a live film preview.
   - A stock pill opens the Film sheet.
   - A small glass chip on the viewfinder reads, for example, "ISO 40 · Slide film / Made for indoor light".
@@ -98,8 +104,14 @@ The viewfinder starts below the island row. Its height fits its aspect (3:4 for 
 
 ## Darkroom
 
+- **The Darkroom works with no shots taken.** "Add from iPhone" uses the system photo picker in the app and a file input in Safari. It appears in the Photos empty state, the "+" menu and the photo chooser.
 - **Projects** group photos under one shared look (film plus colour and light), applied to all of them in one step. Individual photos can still diverge.
-- **All Photos** is a grid. Select mode adds a toolbar with these actions: Apply look, Add to project, Paste edits, Export, Delete.
+  - New Project: an iOS alert asks for the name, then the full-screen chooser opens. Its first row is "From iPhone", then a numbered, ordered selection of Pardus photos.
+  - Photos added to a project take on its look.
+- **Photos** is a grid. Select mode adds a toolbar with these actions: Project, Paste, Post, Export, Delete.
+- **Presets:** "Save as Preset" in the editor's ⋯ menu. Presets appear as chips in the Film tool and are stored in localStorage `pardus.presets`.
+- **Film strength:** a 0–100 slider in the Film tool that mixes the film render with the developed original.
+- **Color grading:** Lightroom-style zones (Shadows, Midtones, Highlights, Global), each with a hue/saturation wheel and luminance, plus Blending and Balance. The shader works in Oklab.
 - **Editor**, modelled on Lightroom:
   - Tools: Film · Light · Color · Effects · Detail · Crop.
   - Film is a strip of real stock renders.
@@ -110,6 +122,16 @@ The viewfinder starts below the island row. Its height fits its aspect (3:4 for 
   - Hold the image to compare against the original.
   - Undo and redo. The overflow menu has Copy, Paste, Save and Reset.
 - The engine (`app/engine/develop.js`) is WebGL2. A tiled full render matches the preview exactly.
+
+## Studio (carousel posts, after Scrl)
+
+- Open it from the Studio card in Darkroom › Projects, or with "Post" on a selection or project. `app/studio.js` is loaded lazily, and posts live in the IndexedDB `posts` store (v3).
+- **Formats:** 1:1, 4:5 (default), 3:4, 9:16, 16:9, up to 10 slides at 1080 px wide.
+- **Slides:** one horizontally scrolling row with dashed seams.
+- **Layouts:** per-slide layouts (Single, Halves, Grid…) and spanning layouts (Panorama, Wide, Bridge…), so one photo or frame runs continuously across seams.
+- **Placing photos:** photos pan and zoom inside frames, and frames can be swapped. Floating photos and text move, scale and rotate, with seam and centre snap guides and a haptic.
+- **Style:** background, border, spacing and corners.
+- **Output:** Preview is a full-screen snapping carousel. Export saves the slides to Photos, shares them, or saves one strip image. Darkroom edits are included.
 
 ## Interaction rules
 

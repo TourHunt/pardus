@@ -1,23 +1,27 @@
-// Pardus camera: modes, island-aware layout, flash, night mode, lenses, non-blocking capture, viewer, sheets.
+// Pardus camera: modes, island-aware layout, the iPhone's own camera (native preview) or getUserMedia, zoom (chips,
+// pinch, wheel), tap to focus and expose, level, grid, aspect ratios, flash, night mode, non-blocking capture,
+// background developing, viewer, sheets.
 import { FilmRenderer } from './engine/gl.js';
 import { FORMATS, GROUPS, LIGHTS, BEST_FOR, FORMAT_NOTES, FILM_DEFAULT, stockOf, formatOf, filmOnly, filmLines, filmMeta,
   params, inputSpace, developSmall, frameRect, cover, toBlob, thumbBlob, sample } from './film.js';
 import { photos, blobURL } from './store.js';
-import { stack } from './night.js';
 import { launch } from './brand/intro.js';
 import { drawLatent } from './brand/latent.js';
 import { renderRecord, needsRender } from './pipeline.js';
 import { Darkroom } from './darkroom.js';
+import { createCamera, ASPECTS } from './camera.js';
 import { $, native, nativeCall, sleep, frame, haptic, toast, actionSheet, saveToPhotos, share, fileName, when, sheetGestures, edgeSwipe, esc } from './ui.js';
 
 // ---------------------------------------------------------------- state
-const DEFAULTS = { ...FILM_DEFAULT, mode: 'photo', facing: 'environment', flash: 'off', night: false, zoom: 1, grid: false, autoSave: !!native, mirror: true, hq: false };
+const DEFAULTS = { ...FILM_DEFAULT, mode: 'photo', facing: 'environment', flash: 'off', night: false, aspect: '4:3', grid: false, level: false, autoSave: !!native, mirror: true, hq: false };
 const state = { ...DEFAULTS, ...safeJSON(localStorage.getItem('pardus.v2')) };
-state.night = false;                                  // night mode is per-session, like the Camera app
+state.night = false;                                  // night mode and zoom are per-session, like the Camera app
+if (!ASPECTS[state.aspect]) state.aspect = '4:3';
 function safeJSON(s) { try { return JSON.parse(s) || {}; } catch { return {}; } }
 const save = () => localStorage.setItem('pardus.v2', JSON.stringify(state));
 const film = () => filmOnly(state);
-const cam = $('cam');
+const cam = $('cam'), vfbox = $('vfbox');
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 // ---------------------------------------------------------------- engine
 const vf = $('vf');
@@ -30,62 +34,36 @@ function previewParams() {
   return P;
 }
 
-// ---------------------------------------------------------------- layout: work with and around the Dynamic Island
-const probe = Object.assign(document.createElement('div'), { ariaHidden: 'true' });
-probe.style.cssText = 'position:fixed;left:0;top:0;width:0;visibility:hidden;pointer-events:none;padding:var(--st) 0 var(--sb) 0';
-document.body.appendChild(probe);
-function insets() { const cs = getComputedStyle(probe); return { top: parseFloat(cs.paddingTop) || 0, bottom: parseFloat(cs.paddingBottom) || 0 }; }
-function vfAspect() {                                   // width / height of the viewfinder
-  if (state.mode !== 'film') return 3 / 4;
-  const p = FORMATS[formatOf(film())].proj; return Math.min(p[0], p[1]) / Math.max(p[0], p[1]);
-}
-const L = { top: 0, h: 0 };
-function layout() {
-  const W = innerWidth, H = innerHeight, { top, bottom } = insets(), root = document.documentElement.style;
-  // the island sits in the top inset; controls flank it at its height, the picture starts below it
-  const rowTop = top >= 44 ? Math.round(top / 2 - 18) : 8;
-  const stageTop = Math.max(top, rowTop + 36) + 8;
-  const panelH = 174 + bottom + 8;
-  const avail = H - stageTop - panelH - 6, ar = vfAspect();
-  let w = W, h = W / ar; if (h > avail) { h = avail; w = h * ar; }
-  w = Math.round(w); h = Math.round(h);
-  const vfTop = Math.round(stageTop + Math.max(0, avail - h) * 0.45);
-  root.setProperty('--row-top', rowTop + 'px'); root.setProperty('--vf-top', vfTop + 'px');
-  root.setProperty('--vf-left', Math.round((W - w) / 2) + 'px'); root.setProperty('--vf-w', w + 'px'); root.setProperty('--vf-h', h + 'px');
-  L.top = vfTop; L.h = h;
-  placeModes(); if (cam.classList.contains('ev-open')) drawDial();
-  if (cam.classList.contains('lifted')) liftViewfinder(true);
-}
-addEventListener('resize', layout);
-addEventListener('pardus-insets', layout);
-
 // ---------------------------------------------------------------- camera
-const video = $('vid');
-let stream = null, track = null, live = false, paused = false, frameN = 1, lastFrame = 0, uwId = null, digital = 1, startP = null;
+let camera = null, caps = { zooms: [1], minZoom: 1, maxZoom: 1, flash: false, z: 1 }, Z = 1, startP = null;
+const camReady = createCamera($('vid')).then(c => {
+  camera = c;
+  if (c.kind === 'native') document.documentElement.classList.add('native-cam');
+  c.on('shutter', blink);
+  c.on('zoom', d => { if (!wheel.active) { Z = d.z; renderZooms(); } });
+  c.on('focusReset', () => { if (!focus.locked) hideFocus(); });
+  c.on('state', d => { if (d.interrupted) cam.classList.add('cam-off'); else if (d.running) cam.classList.remove('cam-off'); });
+  return c;
+});
+const isNative = () => camera?.kind === 'native';
 
 function startCamera() { startP = start(); return startP; }
 async function start() {
-  if (!navigator.mediaDevices?.getUserMedia) { gate('No camera here', 'Open Pardus from its Home Screen icon, or in Safari over HTTPS.', null); return; }
-  stopCamera();
-  const v = { width: { ideal: 4032 }, height: { ideal: 3024 }, frameRate: { ideal: 30 } };
-  if (state.facing === 'environment' && state.zoom < 1 && uwId) v.deviceId = { exact: uwId }; else v.facingMode = state.facing;
+  await camReady;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: v });
-    video.srcObject = stream; await video.play();
-    track = stream.getVideoTracks()[0]; live = true; $('gate-msg').hidden = true;
-    cam.classList.toggle('mirror', state.facing === 'user');
-    if (!uwId) await findLenses();
-    applyZoom(); buildZooms(); refreshFlash();
+    caps = await camera.start(state.facing);
+    $('gate-msg').hidden = true; cam.classList.remove('cam-off');
+    cam.classList.toggle('mirror', !isNative() && state.facing === 'user');
+    Z = clamp(Z, caps.minZoom, caps.maxZoom); if (Z !== 1 || isNative()) camera.zoom(Z, false);
+    syncCamera(); renderZooms(); refreshFlash(); placePreview();
   } catch (e) {
-    live = false;
-    const denied = e && (e.name === 'NotAllowedError' || e.name === 'SecurityError');
+    cam.classList.add('cam-off');
+    if (e?.name === 'NoCamera') { gate('No camera here', 'Open Pardus from its Home Screen icon, or in Safari over HTTPS.', null); return; }
+    const denied = e && (e.name === 'NotAllowedError' || e.name === 'SecurityError' || /access|denied|allowed/i.test(String(e.message || e)));
     gate(denied ? 'Camera access is off' : 'The camera didn’t start', denied ? 'Allow camera access for Pardus in Settings, then try again.' : 'Another app may be using it. Close it and try again.', 'Try again');
   }
 }
-function stopCamera() { if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; track = null; live = false; }
-async function findLenses() {
-  try { const ds = await navigator.mediaDevices.enumerateDevices(); uwId = ds.find(d => d.kind === 'videoinput' && /ultra ?wide/i.test(d.label))?.deviceId || null; } catch { uwId = null; }
-}
+function stopCamera() { if (camera) { camera.stop(); placePreview(); } }
 function gate(title, text, action) {
   $('gate-title').textContent = title; $('gate-text').textContent = text;
   $('btn-start').hidden = !action; if (action) $('btn-start').textContent = action;
@@ -93,42 +71,70 @@ function gate(title, text, action) {
 }
 $('btn-start').addEventListener('click', startCamera);
 
-// lenses: 0.5 only where the ultra wide is really there; 2× is the camera's zoom, or a centre crop of the full sensor
-const zoomSteps = () => (state.facing === 'user' ? [] : [uwId ? 0.5 : null, 1, 2].filter(Boolean));
-function applyZoom() {
-  if (state.facing === 'user' && state.zoom !== 1) state.zoom = 1;
-  digital = 1;
-  const cap = track?.getCapabilities?.().zoom;
-  if (state.zoom === 2) {
-    if (cap && cap.max >= 2) track.applyConstraints({ advanced: [{ zoom: 2 }] }).catch(() => {});
-    else digital = 2;
-  } else if (cap && state.zoom === 1) track.applyConstraints({ advanced: [{ zoom: Math.max(cap.min, 1) }] }).catch(() => {});
-  document.documentElement.style.setProperty('--dz', digital);
-}
-function buildZooms() {
-  const box = $('zooms'), steps = zoomSteps();
-  box.hidden = steps.length < 2; box.innerHTML = '';
-  for (const z of steps) {
-    const b = document.createElement('button'), on = z === state.zoom;
-    b.textContent = (z < 1 ? '.5' : z) + (on ? '×' : ''); b.setAttribute('aria-pressed', String(on)); b.setAttribute('aria-label', `${z}× lens`);
-    b.addEventListener('click', async () => {
-      if (z === state.zoom) return;
-      const needRestart = (z < 1) !== (state.zoom < 1);
-      state.zoom = z; save(); haptic('select');
-      if (needRestart) await startCamera(); else { applyZoom(); buildZooms(); }
-    });
-    box.appendChild(b);
-  }
+// what the camera should be doing for the current mode: frames for the film renderer, exposure bias for photos
+function syncCamera() {
+  if (!camera?.live) return;
+  const wantFrames = state.mode === 'film' || filmLive;
+  camera.frames(wantFrames, state.mode === 'film' ? 960 : 480);
+  camera.ev(state.mode === 'photo' ? clamp(state.ev + (state.night ? 1 : 0), -3, 3) : 0);
 }
 
-// ---------------------------------------------------------------- preview loop (film mode renders; photo mode shows the camera as is)
+// ---------------------------------------------------------------- layout: work with and around the Dynamic Island
+const probe = Object.assign(document.createElement('div'), { ariaHidden: 'true' });
+probe.style.cssText = 'position:fixed;left:0;top:0;width:0;visibility:hidden;pointer-events:none;padding:var(--st) 0 var(--sb) 0';
+document.body.appendChild(probe);
+function insets() { const cs = getComputedStyle(probe); return { top: parseFloat(cs.paddingTop) || 0, bottom: parseFloat(cs.paddingBottom) || 0 }; }
+const L = { left: 0, top: 0, w: 0, h: 0 };
+function layout() {
+  const W = innerWidth, H = innerHeight, { top, bottom } = insets(), root = document.documentElement.style;
+  // the island sits in the top inset; controls flank it at its height, the picture starts below it
+  const rowTop = top >= 44 ? Math.round(top / 2 - 18) : 8;
+  const stageTop = Math.max(top, rowTop + 36) + 8;
+  const panelH = 174 + bottom + 8;
+  const avail = H - stageTop - panelH - 6;
+  const fit = ar => { let w = W, h = W / ar; if (h > avail) { h = avail; w = h * ar; } return [Math.round(w), Math.round(h)]; };
+  let w, h, y, tall = false;
+  if (state.mode === 'film') {
+    const p = FORMATS[formatOf(film())].proj; [w, h] = fit(Math.min(p[0], p[1]) / Math.max(p[0], p[1]));
+    y = stageTop + Math.max(0, avail - h) * 0.45;
+  } else {
+    const [bw, bh] = fit(3 / 4), by = stageTop + Math.max(0, avail - bh) * 0.45;
+    if (state.aspect === '1:1') { w = bw; h = bw; y = by + (bh - bw) / 2; }
+    else if (state.aspect === '16:9') { w = W; h = Math.min(H - stageTop, Math.round(W * 16 / 9)); y = stageTop; tall = y + h > H - panelH + 20; }
+    else { w = bw; h = bh; y = by; }
+  }
+  y = Math.round(y);
+  root.setProperty('--row-top', rowTop + 'px'); root.setProperty('--vf-top', y + 'px');
+  root.setProperty('--vf-left', Math.round((W - w) / 2) + 'px'); root.setProperty('--vf-w', w + 'px'); root.setProperty('--vf-h', h + 'px');
+  Object.assign(L, { left: Math.round((W - w) / 2), top: y, w, h });
+  cam.classList.toggle('tall', tall); root.setProperty('--overlap', Math.max(0, y + h - (H - panelH)) + 'px');
+  placeModes(); if (cam.classList.contains('ev-open')) drawDial();
+  if (cam.classList.contains('lifted')) liftViewfinder(true); else placePreview(0.32);
+  if (wheel.active) drawWheel();
+}
+addEventListener('resize', layout);
+addEventListener('pardus-insets', layout);
+
+// the native preview sits behind the page at the viewfinder's rectangle
+let lift = 1;
+function placePreview(duration = 0) {
+  if (!isNative()) return;
+  const s = lift, w = L.w * s, h = L.h * s;
+  const visible = !!camera.live && !screen && state.mode !== 'film';
+  camera.layout({ x: L.left + (L.w - w) / 2, y: L.top, w, h, radius: s < 1 ? 14 : 0, visible, duration });
+}
+
+// ---------------------------------------------------------------- film preview loop (photo mode shows the camera as is)
+let frameN = 1, lastFrame = 0, lastSrcN = -1, paused = false;
 function previewSize() { const dpr = Math.min(devicePixelRatio || 1, 2); return Math.min(1600, Math.max(320, Math.round(Math.max(vf.clientWidth, vf.clientHeight) * dpr))); }
 function loop(now) {
   requestAnimationFrame(loop);
-  if (!vfR || !live || paused || state.mode !== 'film' || video.readyState < 2) return;
+  if (!vfR || !camera?.live || paused || state.mode !== 'film') return;
   if (now - lastFrame < 31) return;
+  const src = camera.source(); if (!src) return;
+  if (isNative()) { if (camera.frameN === lastSrcN) return; lastSrcN = camera.frameN; }
   lastFrame = now;
-  vfR.setSource(video);
+  vfR.setSource(src);
   vfR.render(previewParams(), { outW: previewSize(), seed: (frameN++ % 4093) + 1 });
 }
 requestAnimationFrame(loop);
@@ -145,21 +151,25 @@ function refresh() {
   const evOn = Math.abs(state.ev) > 0.01;
   $('ev-badge').hidden = !evOn || cam.classList.contains('ev-open'); $('ev-badge-v').textContent = evText(state.ev);
   $('grid-lines').hidden = !state.grid;
+  document.querySelectorAll('#aspect button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.aspect === state.aspect)));
   $('shutter').setAttribute('aria-label', state.night ? 'Take night photo' : state.mode === 'film' ? 'Take photo on film' : 'Take photo');
   document.querySelectorAll('#film-list .film').forEach(el => el.setAttribute('aria-checked', String(el.dataset.id === state.stock)));
-  refreshFlash(); setModeUI(state.mode);
+  refreshFlash(); setModeUI(state.mode); setLevel(state.level);
 }
 const evText = v => (Math.abs(v) < 0.05 ? '0' : (v > 0 ? '+' : '−') + Math.abs(v).toFixed(1));
 let hintT = 0;
 function hint(text, ms = 2600) { const h = $('hint'); h.textContent = text; h.classList.toggle('on', !!text); clearTimeout(hintT); if (text) hintT = setTimeout(() => h.classList.remove('on'), ms); }
 
 // ---------------------------------------------------------------- flash + night mode
-const torchOK = () => !!track?.getCapabilities?.().torch;
-const flashAvailable = () => (native && state.facing === 'environment') || state.facing === 'user' || torchOK();
+function flashModes() {
+  if (state.facing === 'user') return ['off', 'on'];                    // the screen lights the face
+  if (isNative()) return caps.flash ? ['off', 'auto', 'on'] : [];
+  return camera?.torch ? ['off', 'on'] : [];
+}
 function refreshFlash() {
-  const b = $('btn-flash'), modes = native && state.facing === 'environment' ? ['off', 'auto', 'on'] : ['off', 'on'];
+  const b = $('btn-flash'), modes = flashModes();
   if (!modes.includes(state.flash)) state.flash = 'off';
-  b.hidden = !flashAvailable();
+  b.hidden = modes.length < 2;
   b.querySelector('use').setAttribute('href', state.flash === 'off' ? '#i-flash-off' : '#i-flash');
   b.setAttribute('aria-pressed', String(state.flash === 'on')); b.classList.toggle('auto', state.flash === 'auto');
   b.setAttribute('aria-label', `Flash ${state.flash}`);
@@ -168,17 +178,24 @@ function refreshFlash() {
 $('btn-flash').addEventListener('click', () => {
   const modes = refreshFlash(); state.flash = modes[(modes.indexOf(state.flash) + 1) % modes.length];
   if (state.flash !== 'off' && state.night) state.night = false;
-  save(); refresh(); haptic('select');
+  save(); refresh(); syncCamera(); haptic('select');
   hint(state.flash === 'auto' ? 'Flash auto' : state.flash === 'on' ? 'Flash on' : 'Flash off', 1200);
 });
 $('btn-nightmode').addEventListener('click', () => {
   state.night = !state.night; if (state.night) state.flash = 'off';
-  refresh(); haptic('select');
+  refresh(); syncCamera(); haptic('select');
   hint(state.night ? 'Night mode: hold still while it gathers light' : 'Night mode off', 1800);
 });
 
-// ---------------------------------------------------------------- exposure dial
+// ---------------------------------------------------------------- exposure: the dial, and the sun beside the focus square
 const dial = $('dial'), dialCanvas = dial.querySelector('canvas'), PX_PER_STOP = 56;
+function setEV(v, { quiet = false } = {}) {
+  v = Math.round(clamp(v, -3, 3) * 30) / 30;
+  if (v === state.ev) return;
+  state.ev = v; syncCamera();
+  $('ev-badge').hidden = Math.abs(v) < 0.01 || cam.classList.contains('ev-open'); $('ev-badge-v').textContent = evText(v);
+  if (!quiet) hint(`Exposure ${evText(v)}`, 1500);
+}
 function drawDial() {
   const w = dial.clientWidth, h = dial.clientHeight; if (!w) return;
   const dpr = Math.min(devicePixelRatio || 1, 3);
@@ -204,16 +221,188 @@ let drag = null;
 dial.addEventListener('pointerdown', e => { drag = { x: e.clientX, ev: state.ev }; dial.setPointerCapture(e.pointerId); });
 dial.addEventListener('pointermove', e => {
   if (!drag) return;
-  const v = Math.max(-3, Math.min(3, drag.ev - (e.clientX - drag.x) / PX_PER_STOP)), snapped = Math.round(v * 3) / 3;
-  if (snapped !== state.ev) { state.ev = snapped; dial.setAttribute('aria-valuenow', String(snapped)); haptic('select'); hint(`Exposure ${evText(snapped)}`, 1500); }
+  const snapped = Math.round(clamp(drag.ev - (e.clientX - drag.x) / PX_PER_STOP, -3, 3) * 3) / 3;
+  if (snapped !== state.ev) { setEV(snapped); dial.setAttribute('aria-valuenow', String(snapped)); haptic('select'); }
   drawDial();
 });
 dial.addEventListener('pointerup', () => { drag = null; save(); });
-dial.addEventListener('dblclick', () => { state.ev = 0; save(); drawDial(); hint('Exposure 0', 1200); });
+dial.addEventListener('dblclick', () => { setEV(0); save(); drawDial(); });
 dial.addEventListener('keydown', e => {
   if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-  state.ev = Math.max(-3, Math.min(3, state.ev + (e.key === 'ArrowRight' ? 1 / 3 : -1 / 3))); save(); drawDial();
+  setEV(state.ev + (e.key === 'ArrowRight' ? 1 / 3 : -1 / 3)); save(); drawDial();
 });
+$('ev-badge').addEventListener('click', () => setEvOpen(true));
+
+// ---------------------------------------------------------------- aspect ratio
+document.querySelectorAll('#aspect button').forEach(b => b.addEventListener('click', () => {
+  if (state.aspect === b.dataset.aspect) return;
+  state.aspect = b.dataset.aspect; save(); haptic('select'); refresh(); layout();
+}));
+
+// ---------------------------------------------------------------- zoom: lens chips, pinch, and the wheel
+const zfmt = z => (z < 1 ? '.' + Math.round(z * 10) : String(Math.round(z * 10) / 10));
+let zoomSend = null;
+function setZoom(z, { animated = false } = {}) {
+  z = clamp(Math.round(z * 100) / 100, caps.minZoom, caps.maxZoom);
+  if (z === Z) return;
+  for (const l of caps.zooms) if ((Z - l) * (z - l) < 0 || (z === l && Z !== l)) { haptic('select'); break; }
+  Z = z; renderZooms(); if (wheel.active) drawWheel();
+  if (!camera?.live) return;
+  if (animated) { camera.zoom(z, true); return; }
+  if (!zoomSend) requestAnimationFrame(() => { const v = zoomSend; zoomSend = null; camera.zoom(v, false); });
+  zoomSend = z;
+}
+function renderZooms() {
+  const box = $('zooms'), lenses = caps.zooms;
+  box.hidden = lenses.length < 2;
+  const active = [...lenses].reverse().find(l => Z >= l - 0.001) ?? lenses[0];
+  if (box.childElementCount !== lenses.length) {
+    box.innerHTML = '';
+    for (const l of lenses) {
+      const b = document.createElement('button'); b.dataset.z = l; b.setAttribute('aria-label', `${l}× zoom`);
+      b.addEventListener('click', () => { if (wheel.dragged) return; setZoom(l, { animated: true }); });
+      box.appendChild(b);
+    }
+  }
+  box.querySelectorAll('button').forEach(b => {
+    const l = +b.dataset.z, on = l === active;
+    b.textContent = on ? zfmt(Z) + '×' : zfmt(l); b.setAttribute('aria-pressed', String(on));
+  });
+}
+// the wheel: zoom on a log scale along an arc, shown while pinching or dragging across the chips
+const wheel = { active: false, t: 0, dragged: false };
+function showWheel(on) {
+  clearTimeout(wheel.t);
+  if (on) { wheel.active = true; cam.classList.add('wheeling'); drawWheel(); }
+  else wheel.t = setTimeout(() => { wheel.active = false; cam.classList.remove('wheeling'); }, 900);
+}
+function drawWheel() {
+  const el = $('zoom-wheel'), c = el.querySelector('canvas'), w = el.clientWidth, h = el.clientHeight; if (!w) return;
+  const dpr = Math.min(devicePixelRatio || 1, 3); c.width = w * dpr; c.height = h * dpr;
+  const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+  const R = Math.max(w * 0.95, 340), cx = w / 2, cy = 34 + R, K = 0.62;      // radians per doubling of zoom... per e-fold
+  const ang = z => (Math.log(z) - Math.log(Z)) * K;
+  g.beginPath(); g.arc(cx, cy, R + 2, Math.PI * 1.5 - 0.9, Math.PI * 1.5 + 0.9); g.arc(cx, cy, R - 70, Math.PI * 1.5 + 0.9, Math.PI * 1.5 - 0.9, true); g.closePath();
+  g.fillStyle = 'rgba(0,0,0,.5)'; g.fill();
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '600 12px -apple-system, system-ui, sans-serif';
+  const majors = [0.5, 1, 2, 3, 5, 10].filter(z => z >= caps.minZoom - 1e-6 && z <= caps.maxZoom + 1e-6);
+  for (let z = caps.minZoom; z <= caps.maxZoom + 1e-6; z += z < 1 ? 0.05 : z < 3 ? 0.1 : z < 6 ? 0.25 : 0.5) {
+    const a = ang(z); if (Math.abs(a) > 0.85) continue;
+    const major = majors.some(m => Math.abs(m - z) < 1e-3), x0 = cx + Math.sin(a) * R, y0 = cy - Math.cos(a) * R, len = major ? 12 : 6;
+    g.strokeStyle = major ? 'rgba(245,243,239,.95)' : 'rgba(245,243,239,.4)'; g.lineWidth = major ? 1.5 : 1;
+    g.beginPath(); g.moveTo(x0, y0); g.lineTo(cx + Math.sin(a) * (R - len), cy - Math.cos(a) * (R - len)); g.stroke();
+  }
+  for (const m of majors) {
+    const a = ang(m); if (Math.abs(a) > 0.82) continue;
+    g.fillStyle = Math.abs(m - Z) < 0.05 ? 'rgba(242,162,58,1)' : 'rgba(245,243,239,.9)';
+    g.fillText(zfmt(m) + (m >= 1 ? '×' : ''), cx + Math.sin(a) * (R - 30), cy - Math.cos(a) * (R - 30));
+  }
+  g.fillStyle = '#f2a23a'; g.fillRect(cx - 1, cy - R - 2, 2, 18);
+  $('zoom-read').textContent = zfmt(Z) + '×';
+}
+(() => {   // drag across the chips (or hold them) to bring up the wheel
+  const box = $('zooms'); let p = null, hold = 0;
+  box.addEventListener('pointerdown', e => {
+    p = { x: e.clientX, z: Z }; wheel.dragged = false; box.setPointerCapture(e.pointerId);
+    hold = setTimeout(() => { if (p) { wheel.dragged = true; showWheel(true); haptic('light'); } }, 380);
+  });
+  box.addEventListener('pointermove', e => {
+    if (!p) return; const dx = e.clientX - p.x;
+    if (!wheel.dragged && Math.abs(dx) > 8) { wheel.dragged = true; clearTimeout(hold); showWheel(true); }
+    if (wheel.dragged) setZoom(p.z * Math.exp(-dx / (0.62 * Math.max(innerWidth * 0.95, 340))));
+  });
+  const end = () => { clearTimeout(hold); if (!p) return; p = null; if (wheel.dragged) { showWheel(false); setTimeout(() => { wheel.dragged = false; }, 0); } };
+  box.addEventListener('pointerup', end); box.addEventListener('pointercancel', end);
+})();
+
+// ---------------------------------------------------------------- the viewfinder: tap to focus, drag the sun, pinch, swipe modes
+const focus = { el: $('focus'), t: 0, shown: 0, locked: false };
+function showFocusAt(x, y, lock = false) {
+  const el = focus.el; clearTimeout(focus.t);
+  el.style.left = x + 'px'; el.style.top = y + 'px'; el.style.setProperty('--sun', '0px');
+  el.classList.remove('on', 'dim', 'ev'); void el.offsetWidth; el.classList.add('on'); el.classList.toggle('locked', lock);
+  focus.shown = performance.now(); focus.locked = lock; $('lock-badge').hidden = !lock;
+  focus.t = setTimeout(() => { el.classList.add('dim'); if (!lock) focus.t = setTimeout(hideFocus, 3500); }, 1300);
+}
+function hideFocus() { clearTimeout(focus.t); focus.el.classList.remove('on', 'dim', 'ev', 'locked'); focus.locked = false; $('lock-badge').hidden = true; }
+const focusLive = () => focus.locked || performance.now() - focus.shown < 5000;
+function focusAt(cx, cy, lock = false) {
+  const r = vfbox.getBoundingClientRect(), x = cx - r.left, y = cy - r.top;
+  showFocusAt(x, y, lock); haptic(lock ? 'medium' : 'light');
+  camera?.focus?.(clamp(x / r.width, 0, 1), clamp(y / r.height, 0, 1), lock);
+  if (lock) hint('', 0);
+}
+(() => {
+  const ptrs = new Map(); let g = null, lp = 0;
+  const dist = () => { const [a, b] = [...ptrs.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+  vfbox.addEventListener('pointerdown', e => {
+    if (e.target.closest('button, .zooms, .gate-msg')) return;
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); vfbox.setPointerCapture(e.pointerId);
+    clearTimeout(lp);
+    if (ptrs.size === 2) { g = { type: 'pinch', d0: dist(), z0: Z }; showWheel(true); return; }
+    if (ptrs.size > 2) return;
+    g = { type: 'pending', x0: e.clientX, y0: e.clientY, ev0: state.ev };
+    lp = setTimeout(() => { if (g?.type === 'pending') { g.type = 'locked'; focusAt(g.x0, g.y0, true); } }, 600);
+  });
+  vfbox.addEventListener('pointermove', e => {
+    if (!ptrs.has(e.pointerId) || !g) return;
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (g.type === 'pinch') { if (ptrs.size >= 2) setZoom(g.z0 * dist() / Math.max(1, g.d0)); return; }
+    const dx = e.clientX - g.x0, dy = e.clientY - g.y0;
+    if (g.type === 'pending' && Math.hypot(dx, dy) > 10) {
+      clearTimeout(lp);
+      g.type = Math.abs(dx) > Math.abs(dy) ? 'swipe' : focusLive() ? 'ev' : 'none';
+      if (g.type === 'ev') { g.y0 = e.clientY; g.ev0 = state.ev; clearTimeout(focus.t); focus.el.classList.remove('dim'); focus.el.classList.add('ev'); }
+    }
+    if (g.type === 'ev') {
+      const v = g.ev0 - (e.clientY - g.y0) / 90;
+      const before = Math.round(state.ev * 3); setEV(v, { quiet: true }); if (Math.round(state.ev * 3) !== before) haptic('select');
+      focus.el.style.setProperty('--sun', clamp(-(state.ev - g.ev0) * 30, -44, 44).toFixed(1) + 'px');
+    }
+  });
+  const end = e => {
+    if (!ptrs.has(e.pointerId)) return;
+    const pt = ptrs.get(e.pointerId); ptrs.delete(e.pointerId); clearTimeout(lp);
+    if (!g) return;
+    if (g.type === 'pinch') { if (ptrs.size < 2) { showWheel(false); g = ptrs.size ? { type: 'none' } : null; } return; }
+    if (ptrs.size) return;
+    const dx = pt.x - g.x0, dy = pt.y - g.y0;
+    if (g.type === 'pending' && e.type === 'pointerup') focusAt(g.x0, g.y0, false);
+    else if (g.type === 'swipe' && Math.abs(dx) > 50 && Math.abs(dy) < Math.abs(dx) * 0.7) {
+      const i = MODES.indexOf(state.mode) + (dx < 0 ? 1 : -1);
+      if (i >= 0 && i < MODES.length) goMode(MODES[i]);
+    } else if (g.type === 'ev') {
+      save(); focus.t = setTimeout(() => { focus.el.classList.add('dim'); focus.el.classList.remove('ev'); if (!focus.locked) focus.t = setTimeout(hideFocus, 3500); }, 1200);
+    }
+    g = null;
+  };
+  vfbox.addEventListener('pointerup', end); vfbox.addEventListener('pointercancel', end);
+})();
+
+// ---------------------------------------------------------------- level
+let levelOn = false, tilt = 0, wasFlat = false;
+async function setLevel(on) {
+  $('level').hidden = !on;
+  if (on === levelOn) return;
+  levelOn = on;
+  if (!on) { removeEventListener('devicemotion', onMotion); return; }
+  try { if (typeof DeviceMotionEvent !== 'undefined' && DeviceMotionEvent.requestPermission) await DeviceMotionEvent.requestPermission(); } catch { /* needs a tap first in Safari */ }
+  addEventListener('devicemotion', onMotion);
+}
+function onMotion(e) {
+  const a = e.accelerationIncludingGravity; if (!a || a.x == null) return;
+  const g = Math.hypot(a.x, a.y, a.z) || 1, el = $('level');
+  let r = Math.atan2(a.x, a.y) * 180 / Math.PI;           // 0 when upright; turning the phone moves it either way
+  if (r > 90) r -= 180; else if (r < -90) r += 180;
+  tilt = tilt * 0.75 + r * 0.25;
+  const away = Math.abs(a.z) / g > 0.8 || Math.abs(tilt) > 20;   // lying flat, or far off level: the guide would only distract
+  el.classList.toggle('away', away);
+  const flat = !away && Math.abs(tilt) < 1;
+  el.classList.toggle('flat', flat);
+  el.style.setProperty('--roll', (flat ? 0 : tilt).toFixed(2) + 'deg');
+  if (flat && !wasFlat) haptic('select');
+  wasFlat = flat;
+}
 
 // ---------------------------------------------------------------- modes
 const MODES = ['darkroom', 'photo', 'film', 'sky'];
@@ -233,116 +422,77 @@ function goMode(m) {
   if (m === 'darkroom') { setModeUI('darkroom'); openScreen('darkroom'); return; }
   if (m === 'sky') { setModeUI('sky'); openScreen('sky'); return; }
   closeScreens();
-  state.mode = m; save(); setEvOpen(false); refresh(); layout();
+  state.mode = m; save(); setEvOpen(false); hideFocus(); refresh(); layout(); syncCamera(); placePreview();
   hint(m === 'film' ? `${stockOf(state.stock).name}` : '', 1200);
 }
 document.querySelectorAll('.mode').forEach(b => b.addEventListener('click', () => goMode(b.dataset.mode)));
-// swipe across the viewfinder to step through the modes, as in the Camera app
-(() => {
-  let p = null; const el = $('vfbox');
-  el.addEventListener('pointerdown', e => { if (e.target.closest('button')) return; p = { x: e.clientX, y: e.clientY }; });
-  el.addEventListener('pointerup', e => {
-    if (!p) return; const dx = e.clientX - p.x, dy = e.clientY - p.y; p = null;
-    if (Math.abs(dx) < 50 || Math.abs(dy) > Math.abs(dx) * 0.7) return;
-    const i = MODES.indexOf(state.mode) + (dx < 0 ? 1 : -1);
-    if (i >= 0 && i < MODES.length) goMode(MODES[i]);
-  });
-})();
 
-// ---------------------------------------------------------------- screens (darkroom, night sky)
+// ---------------------------------------------------------------- screens (darkroom, studio, night sky)
 let screen = null;
-const darkroom = new Darkroom({ el: $('screen-darkroom'), onBack: () => closeScreens(), onLibraryChange: () => refreshThumb() });
+const darkroom = new Darkroom({ el: $('screen-darkroom'), onBack: () => closeScreens(), onLibraryChange: () => refreshThumb(), onStudio: ids => openStudio(ids) });
+let studio = null;
+async function openStudio(ids) {
+  try {
+    if (!studio) { const { Studio } = await import('./studio.js'); studio = new Studio({ el: $('screen-studio'), backLabel: 'Darkroom', onBack: () => { $('screen-studio').classList.remove('on'); darkroom.open(); } }); }
+  } catch { toast('Studio isn’t available in this version.'); return; }
+  const el = $('screen-studio'); requestAnimationFrame(() => el.classList.add('on'));
+  if (ids?.length) studio.newPost(ids); else studio.open();
+}
 function openScreen(name) {
   closeSheet();
   const el = $(name === 'darkroom' ? 'screen-darkroom' : 'screen-sky');
   if (screen && screen !== el) screen.classList.remove('on');
   screen = el; requestAnimationFrame(() => el.classList.add('on'));
-  paused = true; setTimeout(() => { if (screen) stopCamera(); }, 450);
+  paused = true; placePreview();
+  setTimeout(() => { if (screen) stopCamera(); }, 450);
   if (name === 'darkroom') darkroom.open();
 }
 function closeScreens() {
   if (!screen) return;
-  screen.classList.remove('on'); screen = null; paused = false; setModeUI(state.mode);
-  if (!live && !document.hidden) startCamera();
+  screen.classList.remove('on'); $('screen-studio').classList.remove('on'); screen = null; paused = false; setModeUI(state.mode);
+  if (!camera?.live && !document.hidden) startCamera(); else placePreview();
 }
 document.querySelectorAll('[data-back]').forEach(b => b.addEventListener('click', closeScreens));
 edgeSwipe($('screen-sky'), closeScreens);
 
 // ---------------------------------------------------------------- capture
+// The shutter never waits for a photo: it is free again as soon as the camera has taken the picture, and each
+// photo is stored (and, on film, developed) in the background while you keep shooting.
 const shutter = $('shutter');
-let shooting = false;
+let shutterBusy = false, waiting = 0;
 shutter.addEventListener('click', shoot);
 async function shoot() {
-  if (shooting) return;
-  const f = state.mode === 'film' ? film() : null;
-  if (!native && state.hq && !state.night && state.facing === 'environment') { $('file-snap').click(); return; }
-  if (!live) return;
-  shooting = true; haptic('medium');
+  if (shutterBusy) return;
+  const f = state.mode === 'film' ? film() : null, aspect = f ? '4:3' : state.aspect;
+  if (!isNative() && state.hq && !state.night && state.facing === 'environment') { $('file-snap').click(); return; }
+  if (!camera?.live) return;
+  haptic('medium');
   shutter.classList.remove('press'); void shutter.offsetWidth; shutter.classList.add('press');
-  try {
-    let shot;
-    if (state.night) shot = { src: await captureNight() };
-    else if (native && state.facing === 'environment') shot = await captureNative(f);
-    else shot = { src: await captureWeb() };
-    blink();
-    addShot(shot, f);
-  } catch (e) { toast(String(e?.message || e || 'The photo couldn’t be taken.')); }
-  finally { shooting = false; }
+  if (state.night) return shootNight(f, aspect);
+  shutterBusy = true; waiting++; refreshThumb();
+  const free = setTimeout(() => { shutterBusy = false; }, isNative() ? 450 : 0);
+  let screenFlash = null;
+  if (isNative() && state.facing === 'user' && state.flash === 'on') screenFlash = await screenFlashOn();
+  camera.capture({ flash: state.flash, aspect, mirror: state.mirror, save: !f && state.autoSave && isNative() })
+    .then(shot => addShot(shot, f))
+    .catch(e => toast(String(e?.message || e || 'The photo couldn’t be taken.')))
+    .finally(() => { screenFlash?.(); clearTimeout(free); shutterBusy = false; waiting--; refreshThumb(); });
 }
-function blink() { const fl = $('flash'); fl.classList.remove('on'); void fl.offsetWidth; fl.classList.add('on'); }
-
-function grabFrame() {
-  const c = document.createElement('canvas'); c.width = video.videoWidth; c.height = video.videoHeight;
-  c.getContext('2d').drawImage(video, 0, 0); return c;
+async function screenFlashOn() {
+  const sf = document.createElement('div'); sf.className = 'screen-flash'; document.body.appendChild(sf);
+  await frame(); sf.classList.add('on'); await sleep(320);
+  return () => { sf.classList.remove('on'); setTimeout(() => sf.remove(), 300); };
 }
-// what the preview shows: the digital 2× crop, and the front camera mirrored like a mirror
-function finish(src) {
-  const mirror = state.facing === 'user' && state.mirror, z = digital;
-  if (z === 1 && !mirror) return src;
-  const sw = src.width / z, sh = src.height / z, c = document.createElement('canvas');
-  c.width = Math.round(sw); c.height = Math.round(sh);
-  const g = c.getContext('2d'); if (mirror) { g.translate(c.width, 0); g.scale(-1, 1); }
-  g.drawImage(src, (src.width - sw) / 2, (src.height - sh) / 2, sw, sh, 0, 0, c.width, c.height);
-  return c;
-}
-async function captureWeb() {
-  const front = state.facing === 'user';
-  if (state.flash === 'on' && front) {           // screen flash: a white screen lights the face
-    const sf = document.createElement('div'); sf.className = 'screen-flash'; document.body.appendChild(sf);
-    await frame(); sf.classList.add('on'); await sleep(380);
-    const c = grabFrame(); sf.classList.remove('on'); setTimeout(() => sf.remove(), 300); return finish(c);
-  }
-  if (state.flash === 'on' && torchOK()) {
-    await track.applyConstraints({ advanced: [{ torch: true }] }).catch(() => {}); await sleep(450);
-    const c = grabFrame(); track.applyConstraints({ advanced: [{ torch: false }] }).catch(() => {}); return finish(c);
-  }
-  return finish(grabFrame());
-}
-async function captureNight() {
+async function shootNight(f, aspect) {
   const prog = $('cap-progress');
-  prog.hidden = false; shutter.classList.add('stacking');
+  shutterBusy = true; prog.hidden = false; shutter.classList.add('stacking');
   const set = p => { prog.style.setProperty('--p', p); shutter.style.setProperty('--p', p); };
   set(0); $('cap-text').textContent = 'Hold still';
-  try { return finish(await stack(video, { frames: 14, onProgress: set })); }
-  finally { prog.hidden = true; shutter.classList.remove('stacking'); set(0); }
+  try { const shot = await camera.night({ aspect, onProgress: set, mirror: state.mirror }); blink(); await addShot(shot, f); }
+  catch (e) { toast(String(e?.message || e || 'The night photo couldn’t be taken.')); }
+  finally { prog.hidden = true; shutter.classList.remove('stacking'); set(0); shutterBusy = false; }
 }
-// in the app, the shutter hands the camera to native code for one full-quality still (the preview freezes meanwhile)
-async function captureNative(f) {
-  holdFrame(true); stopCamera();
-  try {
-    const r = await nativeCall({ cmd: 'capture', flash: state.flash, zoom: state.zoom, ev: f ? 0 : state.ev, save: !f && state.autoSave });
-    return { blob: await (await fetch(r.url)).blob(), saved: !!r.saved };
-  } finally { startCamera().then(() => setTimeout(() => holdFrame(false), 120)); }
-}
-function holdFrame(on) {
-  const h = $('vf-hold');
-  if (!on) { h.hidden = true; return; }
-  const src = state.mode === 'film' ? vf : video, w = h.clientWidth || vf.clientWidth, hh = h.clientHeight || vf.clientHeight;
-  h.width = Math.max(2, w); h.height = Math.max(2, hh); h.hidden = false;
-  const sw = src.videoWidth || src.width, sh = src.videoHeight || src.height; if (!sw) return;
-  const s = Math.max(h.width / sw, h.height / sh), g = h.getContext('2d');
-  g.drawImage(src, (h.width - sw * s) / 2, (h.height - sh * s) / 2, sw * s, sh * s);
-}
+function blink() { const fl = $('flash'); fl.classList.remove('on'); void fl.offsetWidth; fl.classList.add('on'); }
 $('file-snap').addEventListener('change', async e => {
   const file = e.target.files[0]; e.target.value = ''; if (!file) return;
   addShot({ blob: file }, state.mode === 'film' ? film() : null);
@@ -355,7 +505,7 @@ async function addShot({ src, blob, saved = false }, f) {
   try { bmp = src || await createImageBitmap(blob); } catch { toast('That photo couldn’t be opened.'); return; }
   const original = blob || await toBlob(src, 0.95);
   const w = bmp.width, h = bmp.height;
-  const webEv = !f && !(native && state.facing === 'environment' && !state.night) && Math.abs(state.ev) > 0.01 ? state.ev : 0;
+  const webEv = !f && !isNative() && !state.night && Math.abs(state.ev) > 0.01 ? state.ev : 0;
   const edit = { film: f, adjust: f ? { crop: frameRect(f, w, h) } : webEv ? { exposure: webEv } : null };
   const rec = { source: 'camera', name: f ? stockOf(f.stock).name : state.night ? 'Night' : 'Photo', original, edit, w, h };
   const id = await photos.add(rec); rec.id = id;
@@ -368,17 +518,21 @@ async function addShot({ src, blob, saved = false }, f) {
   const render = await develop(rec, bmp);
   if (render && state.autoSave && native) saveToPhotos(render, fileName(rec.name), { quiet: true });
 }
-// full render in the background; the thumbnail ring and the viewer follow its progress
+// full render in the background; the thumbnail ring, the developing pill and the viewer follow its progress
 async function develop(rec, bmp) {
   const id = rec.id, job = { p: 0, preview: previewOf(bmp, rec.edit) };
-  jobs.set(id, job); refreshThumb(job);
+  jobs.set(id, job); refreshThumb(); devPill();
   try {
-    const c = await renderRecord(rec, { src: bmp, onProgress: p => { job.p = p; refreshThumb(job); viewerProgress(id, p); } });
+    const c = await renderRecord(rec, { src: bmp, onProgress: p => { job.p = p; ringProgress(); viewerProgress(id, p); } });
     const render = await toBlob(c, 0.93), thumb = await thumbBlob(c);
     await photos.patch(id, { render, thumb });
     return render;
   } catch (e) { toast('The photo couldn’t be developed.'); console.error(e); return null; }
-  finally { jobs.delete(id); refreshThumb(); viewerDeveloped(id); }
+  finally { jobs.delete(id); refreshThumb(); devPill(); viewerDeveloped(id); }
+}
+function devPill() {
+  const n = jobs.size, el = $('dev-pill');
+  el.hidden = !n; $('dev-text').textContent = n > 1 ? `Developing ${n}` : 'Developing';
 }
 // a small cropped copy of the shot for the latent image while it develops
 function previewOf(bmp, edit) {
@@ -390,22 +544,44 @@ function previewOf(bmp, edit) {
 }
 
 // ---------------------------------------------------------------- roll thumbnail
-async function refreshThumb(job) {
-  const b = $('btn-roll');
-  if (job) { b.classList.add('busy'); b.style.setProperty('--p', job.p.toFixed(3)); if (!b.querySelector('img')) setThumbImg(b, null, job.preview); return; }
-  if (jobs.size) return;
-  b.classList.remove('busy');
+// One request at a time decides what the thumbnail shows; a newer request always wins, and an image is only
+// swapped in once it has decoded, so the button never flashes empty or shows a broken picture.
+const roll = $('btn-roll');
+roll.innerHTML = '<svg class="i no-photo" aria-hidden="true"><use href="#i-photos"/></svg><svg class="ring" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="24.5"/></svg>';
+let thumbReq = 0, thumbKey = null, thumbURL = null;
+function ringProgress() {
+  const job = [...jobs.values()].pop();
+  roll.classList.toggle('busy', !!job); roll.classList.toggle('wait', !job && waiting > 0);
+  if (job) roll.style.setProperty('--p', job.p.toFixed(3));
+}
+async function refreshThumb() {
+  const req = ++thumbReq; ringProgress();
+  const job = [...jobs.entries()].pop();
+  if (job) return showThumb(req, 'job' + job[0], () => job[1].preview.toDataURL('image/jpeg', 0.7));
   const last = await photos.latest().catch(() => null);
-  setThumbImg(b, last ? last.thumb || last.render || last.original : null);
+  if (req !== thumbReq) return;
+  if (!last) return showThumb(req, null);
+  let blob = last.thumb;
+  if (!blob) {                                 // older records: make the small copy once and keep it
+    try { blob = await thumbBlob(await createImageBitmap(last.render || last.original)); photos.patch(last.id, { thumb: blob }); } catch { blob = null; }
+    if (req !== thumbReq) return;
+  }
+  showThumb(req, blob ? 'p' + last.id + ':' + blob.size : null, () => URL.createObjectURL(blob), true);
 }
-function setThumbImg(b, blob, canvas) {
-  const ring = b.querySelector('.ring');
-  if (!blob && !canvas) { b.innerHTML = '<svg class="i"><use href="#i-photos"/></svg>'; b.appendChild(ring); return; }
-  const src = blob ? blobURL('roll-thumb', blob) : canvas.toDataURL('image/jpeg', 0.7);
-  const old = b.querySelector('img'); if (old && old.src === src) return;
-  const im = new Image(); im.alt = ''; im.src = src; b.innerHTML = ''; b.appendChild(im); b.appendChild(ring);
+async function showThumb(req, key, make, revoke = false) {
+  if (key === thumbKey) return;
+  if (!key) { thumbKey = null; roll.classList.remove('has'); roll.querySelector('img')?.remove(); return; }
+  const url = make(), im = new Image(); im.alt = '';
+  im.src = url;
+  try { await im.decode(); } catch { if (revoke) URL.revokeObjectURL(url); return; }
+  if (req !== thumbReq) { if (revoke) URL.revokeObjectURL(url); return; }
+  const old = roll.querySelector('img'), oldURL = thumbURL;
+  thumbKey = key; thumbURL = revoke ? url : null;
+  im.className = key.startsWith('job') || !old ? 'in' : '';
+  roll.insertBefore(im, roll.querySelector('.ring')); roll.classList.add('has');
+  if (old) setTimeout(() => { old.remove(); if (oldURL) URL.revokeObjectURL(oldURL); }, 320);
 }
-$('btn-roll').addEventListener('click', async () => { const list = await photos.camera(); if (list.length) openViewer(list, 0); else toast('Photos you take appear here'); });
+roll.addEventListener('click', async () => { const list = await photos.camera(); if (list.length) openViewer(list, 0); else toast('Photos you take appear here'); });
 
 // ---------------------------------------------------------------- viewer
 const V = { list: [], i: 0, on: false };
@@ -494,15 +670,16 @@ function showSheet(id) {
 }
 function closeSheet() {
   if (!openSheetEl) return; openSheetEl.classList.remove('on'); $('scrim').classList.remove('on'); openSheetEl = null;
-  liftViewfinder(false); filmThumbJob++;
+  liftViewfinder(false); filmThumbJob++; filmLive = false; syncCamera();
 }
 // with the film list at half height, the picture scales into the space above it and stays live
 function liftViewfinder(on) {
-  const el = $('vfbox');
   cam.classList.toggle('lifted', on);
-  if (!on) { el.style.transform = ''; return; }
-  const sheetTop = innerHeight * 0.48, s = Math.min(1, (sheetTop - L.top - 10) / L.h);
-  el.style.transform = `scale(${s.toFixed(3)})`;
+  if (!on) { vfbox.style.transform = ''; lift = 1; placePreview(0.45); return; }
+  const sheetTop = innerHeight * 0.48;
+  lift = Math.min(1, (sheetTop - L.top - 10) / L.h);
+  vfbox.style.transform = `scale(${lift.toFixed(3)})`;
+  placePreview(0.45);
 }
 $('scrim').addEventListener('click', closeSheet);
 document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', closeSheet));
@@ -511,7 +688,7 @@ $('btn-film').addEventListener('click', () => { showSheet('sheet-film'); filmThu
 $('btn-settings').addEventListener('click', () => { renderSettings(); showSheet('sheet-settings'); });
 
 // film list
-let filmSrc = 'example', filmThumbJob = 0;
+let filmSrc = 'example', filmThumbJob = 0, filmLive = false;
 (function buildFilmList() {
   const list = $('film-list');
   for (const [title, ids] of GROUPS) {
@@ -538,6 +715,7 @@ document.querySelectorAll('#film-src button').forEach(b => b.addEventListener('c
 const exampleCache = new Map();
 async function filmThumbs() {
   const job = ++filmThumbJob, sheet = $('sheet-film');
+  filmLive = filmSrc === 'live'; syncCamera();
   if (filmSrc === 'example') {
     const src = await sample().catch(() => null); if (!src) return;
     for (const b of document.querySelectorAll('#film-list .film')) {
@@ -551,8 +729,8 @@ async function filmThumbs() {
   }
   // your view: the live scene developed on every film, refreshed about once a second while the list is open
   while (job === filmThumbJob && sheet.classList.contains('on')) {
-    if (!live || video.readyState < 2) { await sleep(300); continue; }
-    const src = await createImageBitmap(video, { resizeWidth: 320, resizeQuality: 'medium' });
+    const src = await camera?.snapshot?.(320).catch(() => null);
+    if (!src) { await sleep(300); continue; }
     const body = $('film-list').getBoundingClientRect();
     for (const b of document.querySelectorAll('#film-list .film')) {
       if (job !== filmThumbJob) return;
@@ -573,6 +751,12 @@ function renderSettings() {
   const tog = (name, label, on, note = '') => `<label class="cell"><span class="grow">${esc(label)}${note ? `<div class="note">${esc(note)}</div>` : ''}</span><input class="switch" type="checkbox" role="switch" data-toggle="${name}" ${on ? 'checked' : ''}></label>`;
   const x = v => v.toFixed(1) + '×';
   $('settings-body').innerHTML = `
+    <div class="group-title">Composition</div>
+    <div class="cells">
+      <div class="cell stack"><div class="row"><span>Aspect ratio</span><span class="val">${state.aspect === '1:1' ? 'Square' : state.aspect}</span></div>${seg('aspect', [['1:1', 'Square'], ['4:3', '4:3'], ['16:9', '16:9']], state.aspect)}<div class="note">For photos. On film, the frame size sets the shape.</div></div>
+      ${tog('grid', 'Grid', state.grid, 'Rule-of-thirds lines to line up the horizon and your subject.')}
+      ${tog('level', 'Level', state.level, 'A line in the middle that turns amber when the camera is straight.')}
+    </div>
     <div class="group-title">Film · ${esc(st.name)}</div>
     <div class="cells">
       <div class="cell stack"><div class="row"><span>Frame size</span><span class="val">${esc(FORMATS[fmt].name)}</span></div>${seg('format', st.formats.map(k => [k, FORMATS[k].name]), fmt)}<div class="note">${esc(FORMAT_NOTES[fmt] || '')}</div></div>
@@ -587,9 +771,8 @@ function renderSettings() {
     <div class="footnote">1× is the film’s real, measured character at this frame size.</div>
     <div class="group-title">Camera</div>
     <div class="cells">
-      ${tog('grid', 'Grid', state.grid)}
       ${native ? tog('autoSave', 'Save to Photos', state.autoSave, 'Every photo also goes to your library as you shoot.') : tog('hq', 'Full resolution', state.hq, 'The shutter opens the iPhone camera for a full-size photo, then Pardus develops it.')}
-      ${tog('mirror', 'Mirror front camera', state.mirror)}
+      ${tog('mirror', 'Mirror front camera', state.mirror, 'Selfies come out as you saw them on screen.')}
     </div>
     <div class="group-title">About</div>
     <div class="cells">
@@ -606,15 +789,15 @@ function renderSettings() {
     $('v-' + k).textContent = k === 'age' ? (v ? `${v} decade${v === 1 ? '' : 's'}` : 'New') : x(v);
   }));
   body.querySelectorAll('[data-toggle]').forEach(t => t.addEventListener('change', () => { state[t.dataset.toggle] = t.checked; save(); refresh(); haptic('select'); }));
-  $('btn-reset').addEventListener('click', () => { Object.assign(state, { format: null, ev: 0, light: 'auto', grain: 1, halation: 1, lens: 1, age: null, push: 0 }); save(); refresh(); layout(); renderSettings(); });
+  $('btn-reset').addEventListener('click', () => { Object.assign(state, { format: null, ev: 0, light: 'auto', grain: 1, halation: 1, lens: 1, age: null, push: 0 }); save(); refresh(); layout(); syncCamera(); renderSettings(); });
   if (native) nativeCall({ cmd: 'info' }).then(r => { const v = $('v-version'); if (v) v.textContent = 'Version ' + r.version; }).catch(() => {});
 }
 
 // ---------------------------------------------------------------- flip
 $('btn-flip').addEventListener('click', async () => {
-  state.facing = state.facing === 'user' ? 'environment' : 'user'; save(); haptic('light');
+  state.facing = state.facing === 'user' ? 'environment' : 'user'; save(); haptic('light'); Z = 1; hideFocus();
   const b = $('btn-flip'); b.animate([{ transform: 'rotate(0)' }, { transform: 'rotate(180deg)' }], { duration: 380, easing: 'cubic-bezier(.23,1,.32,1)' });
-  const el = $('vfbox'); el.animate([{ filter: 'blur(0)' }, { filter: 'blur(14px)', opacity: 0.6 }, { filter: 'blur(0)' }], { duration: 650, easing: 'ease-in-out' });
+  vfbox.animate([{ filter: 'blur(0)' }, { filter: 'blur(14px)', opacity: 0.6 }, { filter: 'blur(0)' }], { duration: 650, easing: 'ease-in-out' });
   await startCamera();
 });
 
@@ -641,8 +824,11 @@ const firstRun = !localStorage.getItem('pardus.seen');
 if (!firstRun || native) startCamera();
 launch({ firstRun, ready: firstRun ? Promise.resolve() : (startP || Promise.resolve()) }).then(() => {
   localStorage.setItem('pardus.seen', '1');
-  if (!live && !stream) startCamera();
+  if (!camera?.live) startCamera();
   layout();
 });
 sample().catch(() => {});                           // warm the example photo for the film list
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+
+// test hooks for the screenshot harness (no effect in normal use)
+window.__pardus = { state, setZoom, focusAt, layout, openStudio, get camera() { return camera; } };

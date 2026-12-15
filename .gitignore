@@ -14,3 +14,5 @@ ios/Payload/
 ios/*.ipa
 ios/xcodebuild.log
 .DS_Store
+# agent worktrees
+.claude/

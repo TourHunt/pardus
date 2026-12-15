@@ -5,6 +5,8 @@
 // (sharpen, texture, noise) is blurred per render at the working resolution.
 
 export const HUES = ['red', 'orange', 'yellow', 'green', 'aqua', 'blue', 'purple', 'magenta'];
+// colour grading zones, as in Lightroom: a hue + saturation tint and a luminance shift for each tonal range
+export const ZONES = ['shadows', 'midtones', 'highlights', 'global'];
 
 const ID_CURVE = () => [[0, 0], [1, 1]];
 export const DEFAULT_ADJUST = Object.freeze({
@@ -19,6 +21,8 @@ export const DEFAULT_ADJUST = Object.freeze({
   noise: 0, colorNoise: 0,
   hsl: Object.freeze(Object.fromEntries(HUES.map(h => [h, Object.freeze({ h: 0, s: 0, l: 0 })]))),
   curve: Object.freeze({ rgb: ID_CURVE(), r: ID_CURVE(), g: ID_CURVE(), b: ID_CURVE() }),
+  grade: Object.freeze(Object.fromEntries(ZONES.map(z => [z, Object.freeze({ h: 0, s: 0, l: 0 })]))),
+  gradeBlend: 50, gradeBalance: 0,
   rot90: 0,
   flipH: false,
   angle: 0,
@@ -31,11 +35,13 @@ const cleanCurve = p => (Array.isArray(p) && p.length >= 2 ? p.map(q => [num(q[0
 export function cloneAdjust(a = {}) {
   const o = {};
   for (const [k, d] of Object.entries(DEFAULT_ADJUST)) {
-    if (k === 'hsl' || k === 'curve' || k === 'crop') continue;
+    if (k === 'hsl' || k === 'curve' || k === 'crop' || k === 'grade') continue;
     o[k] = typeof d === 'boolean' ? !!(a[k] ?? d) : num(a[k], d);
   }
   o.hsl = {};
   for (const h of HUES) { const b = a.hsl?.[h] || {}; o.hsl[h] = { h: num(b.h, 0), s: num(b.s, 0), l: num(b.l, 0) }; }
+  o.grade = {};
+  for (const z of ZONES) { const b = a.grade?.[z] || {}; o.grade[z] = { h: num(b.h, 0), s: num(b.s, 0), l: num(b.l, 0) }; }
   o.curve = {};
   for (const c of ['rgb', 'r', 'g', 'b']) o.curve[c] = cleanCurve(a.curve?.[c]);
   const c = a.crop;
@@ -43,6 +49,7 @@ export function cloneAdjust(a = {}) {
   return o;
 }
 
+const gradeOn = a => ZONES.some(z => a.grade[z].s || a.grade[z].l);
 const curveIsId = p => { const l = curveLUT(p, 64); for (let i = 0; i < 64; i++) if (Math.abs(l[i] - i / 63) > 1e-4) return false; return true; };
 const fullCrop = c => !c || (Math.abs(c.x) < 1e-6 && Math.abs(c.y) < 1e-6 && Math.abs(c.w - 1) < 1e-6 && Math.abs(c.h - 1) < 1e-6);
 
@@ -52,6 +59,7 @@ export function isIdentity(a) {
     'texture', 'clarity', 'dehaze', 'vignette', 'grain', 'sharpen', 'noise', 'colorNoise', 'angle']) if (a[k] !== 0) return false;
   if (a.rot90 % 4 !== 0 || a.flipH || !fullCrop(a.crop)) return false;
   for (const h of HUES) if (a.hsl[h].h || a.hsl[h].s || a.hsl[h].l) return false;
+  if (gradeOn(a)) return false;
   return ['rgb', 'r', 'g', 'b'].every(c => curveIsId(a.curve[c]));
 }
 
@@ -246,6 +254,7 @@ uniform float uSharp, uSharpMask, uNR, uNRsig, uCNR;
 uniform float uVib, uSat, uSkinH;
 uniform float uHueC[8], uHueW[8]; uniform vec3 uHSL[8];
 uniform vec4 uVig; uniform vec3 uGrain; uniform float uDither;
+uniform vec3 uGrS, uGrM, uGrH, uGrG; uniform vec3 uGrB;   // zone (a, b, L) offsets; blending width, balance, on
 
 uint hash(uvec3 x){ x = x*1664525u + 1013904223u; x.x += x.y*x.z; x.y += x.z*x.x; x.z += x.x*x.y; x ^= x>>16u; x.x += x.y*x.z; x.y += x.z*x.x; x.z += x.x*x.y; return x.x ^ x.y ^ x.z; }
 float u01(uvec3 x){ return (float(hash(x) >> 8u) + .5) / 16777216.; }
@@ -345,7 +354,16 @@ void main(){
     acc /= max(ws, 1e-6);
     h += acc.x; C *= max(1. + acc.y, 0.);
     L.x *= max(1. + acc.z*.35*smoothstep(0., .08, C0), 0.);
-    rgb = fromLab(vec3(L.x, C*cos(h), C*sin(h)));
+    vec2 ab = vec2(C*cos(h), C*sin(h));
+    if (uGrB.z > .5) {
+      // colour grading: tints weighted by tonal zone; blending widens the overlap, balance moves the split
+      float t = L.x - uGrB.y, w = uGrB.x;
+      float ws = 1. - smoothstep(.22 - w, .52 + w, t), wh = smoothstep(.48 - w, .8 + w, t), wm = max(1. - ws - wh, 0.);
+      vec3 d = ws*uGrS + wm*uGrM + wh*uGrH + uGrG;
+      ab += d.xy * smoothstep(0., .12, L.x);
+      L.x = max(L.x + d.z, 0.);
+    }
+    rgb = fromLab(vec3(L.x, ab));
   }
   // out of gamut below zero: pull toward luminance (keeps hue and brightness) instead of clipping channels
   float Yg = dot(rgb, LW), mn = min(min(rgb.r, rgb.g), rgb.b);
@@ -533,13 +551,16 @@ export class Developer {
     const tone = detail || a.highlights || a.shadows || a.clarity || a.contrast || a.whites || a.blacks;
     let colour = a.vibrance || a.saturation;
     for (const h of HUES) if (a.hsl[h].h || a.hsl[h].s || a.hsl[h].l) colour = true;
+    const grading = gradeOn(a); if (grading) colour = true;
     const soft = Math.min(1, Math.max(a.exposure, 0) * 1.5 + Math.max(a.whites, 0) / 50 + Math.max(a.contrast, 0) / 80
       + Math.max(a.shadows, 0) / 150 + Math.max(a.highlights, 0) / 50 + Math.max(a.dehaze, 0) / 60 + Math.max(a.saturation, 0) / 100 + Math.max(a.vibrance, 0) / 150);
     return {
       detail, sig, wide, tone, colour, wb: wbMatrix(a.temp, a.tint),
       margin: detail ? Math.ceil(3 * Math.max(...sig)) + 2 : 0,
       hsl: HUES.flatMap((h, i) => { const b = a.hsl[h]; return [n(b.h) * 0.5 * (b.h > 0 ? GAP_NEXT[i] : GAP_PREV[i]), n(b.s), n(b.l)]; }),
-      knee: 1 - 0.22 * soft,
+      knee: 1 - 0.22 * soft, grading,
+      // hue in degrees (0 = red, as on the colour wheel) onto the Oklab a/b plane, whose red sits near 25°
+      grade: Object.fromEntries(ZONES.map(z => { const g = a.grade[z], r = (g.h + 25) * Math.PI / 180, k = g.s / 100 * 0.07; return [z, [Math.cos(r) * k, Math.sin(r) * k, g.l / 100 * 0.09]]; })),
       grainCell: (0.00035 + n(a.grainSize) * 0.0012) * Math.max(W, H),
     };
   }
@@ -576,6 +597,8 @@ export class Developer {
       s.f('uVig', a.vignette / 100, a.vigMid / 100, a.vigFeather / 100, a.vigRound / 100);
       s.f('uGrain', a.grain / 100 * 0.055, P.grainCell, a.grainRough / 100);
       s.f('uDither', 1);
+      s.v3('uGrS', P.grade.shadows); s.v3('uGrM', P.grade.midtones); s.v3('uGrH', P.grade.highlights); s.v3('uGrG', P.grade.global);
+      s.f('uGrB', a.gradeBlend / 100 * 0.16, a.gradeBalance / 100 * 0.25, P.grading ? 1 : 0);
     });
   }
 
