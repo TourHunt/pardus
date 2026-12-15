@@ -1,5 +1,9 @@
-// Phone-sized screenshots of the app in headless Edge with a fake camera feed (a sample photo looped as video).
-// usage: node tools/shot.mjs <out-prefix> [steps...]   steps: intro@<ms> | skip | stock | adjust | dial | darkroom | shoot | night | roll
+// iPhone 15-sized screenshots of the app in headless Edge, with a fake camera feed (a sample photo looped as video)
+// and the iPhone's safe areas simulated (59 pt top with the Dynamic Island, 34 pt bottom).
+// usage: node tools/shot.mjs <out-prefix> [steps...]
+// steps: first | launch@<ms> | cam | film | photo | filmsheet | yourview | settings | ev | flash | nightmode | shoot | viewer
+//        | edit | tool:<film|light|color|effects|detail|crop> | curve | cancel | done | darkroom | import | newproject
+//        | allphotos | project | look | sky | back | wait | snap:<name>
 import { chromium } from 'playwright-core';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -16,28 +20,66 @@ const ctx = await browser.newContext({ viewport: { width: 393, height: 852 }, de
 const page = await ctx.newPage();
 const logs = [];
 page.on('console', m => logs.push(`[${m.type()}] ${m.text()}`));
-page.on('pageerror', e => logs.push(`[pageerror] ${e.message}`));
-await page.addInitScript(() => { if (!location.search.includes('first')) localStorage.setItem('pardus.seenIntro', '1'); });
-const url = 'http://127.0.0.1:8775/' + (steps.includes('first') ? '?first' : '');
-await page.goto(url);
+page.on("pageerror", e => logs.push(`[pageerror] ${e.stack || e.message}`));
+page.on('dialog', d => d.accept(d.message().includes('Project') || d.message().includes('project') ? 'Weekend in Marfa' : undefined));
+const first = steps.includes('first');
+await page.addInitScript(f => {
+  if (!f) localStorage.setItem('pardus.seen', '1');
+  // what the native shell does: push the window's safe-area insets as CSS vars, then announce them
+  document.addEventListener('DOMContentLoaded', () => {
+    document.documentElement.style.setProperty('--sat', '59px'); document.documentElement.style.setProperty('--sab', '34px');
+    dispatchEvent(new Event('pardus-insets'));
+  });
+}, first);
+await page.goto('http://127.0.0.1:8775/');
 let n = 0;
 const snap = async name => { const f = path.join(OUT, `${prefix}-${String(++n).padStart(2, '0')}-${name}.png`); await page.screenshot({ path: f }); console.log(f); };
 const flush = () => fs.writeFileSync(path.join(OUT, `${prefix}-console.txt`), logs.join('\n'));
-process.on('uncaughtException', e => { logs.push(`[shot] ${e.message}`); flush(); console.log(logs.slice(-30).join('\n')); process.exit(1); });
-process.on('unhandledRejection', e => { logs.push(`[shot] ${e?.message || e}`); flush(); console.log(logs.slice(-30).join('\n')); process.exit(1); });
+const fail = e => { logs.push(`[shot] ${e?.message || e}`); flush(); console.log(logs.slice(-30).join('\n')); process.exit(1); };
+process.on('uncaughtException', fail); process.on('unhandledRejection', fail);
+const W = ms => page.waitForTimeout(ms);
+const click = async sel => { await page.locator(sel).first().click(); };
 for (const s of steps) {
   if (s === 'first') continue;
-  if (s.startsWith('intro@')) { await page.waitForTimeout(+s.slice(6)); await snap(s.replace('@', '')); continue; }
-  if (s === 'wait') { await page.waitForTimeout(1500); continue; }
-  if (s === 'skip') { await page.waitForTimeout(1600); await page.waitForSelector('.intro', { state: 'detached', timeout: 15000 }).catch(() => {}); await page.waitForTimeout(1200); await snap('camera'); continue; }
-  if (s === 'stock') { await page.click('#btn-stock'); await page.waitForTimeout(2500); await snap('stock'); await page.click('#sheet-stock [data-close]'); await page.waitForTimeout(600); continue; }
-  if (s === 'adjust') { await page.click('#btn-adjust'); await page.waitForTimeout(800); await snap('adjust'); await page.click('#sheet-adjust [data-close]'); await page.waitForTimeout(600); continue; }
-  if (s === 'dial') { await page.click('#chip-ev'); await page.waitForTimeout(300); const b = await page.locator('#dial').boundingBox(); await page.mouse.move(b.x + b.width / 2, b.y + 20); await page.mouse.down(); await page.mouse.move(b.x + b.width / 2 - 60, b.y + 20, { steps: 6 }); await page.mouse.up(); await page.waitForTimeout(400); await snap('dial'); continue; }
-  if (s === 'shoot') { await page.click('#shutter'); await page.waitForTimeout(350); await snap('developing'); await page.waitForTimeout(3500); await snap('developed'); await page.click('#dev-close'); await page.waitForTimeout(500); continue; }
-  if (s === 'darkroom') { await page.click('[data-mode=darkroom]'); await page.waitForTimeout(900); await snap('darkroom-empty'); await page.setInputFiles('#file-pick', path.join(HERE, 'samples', 'landscape.jpg')); await page.waitForTimeout(4000); await snap('darkroom'); await page.click('#screen-darkroom [data-back]'); await page.waitForTimeout(600); continue; }
-  if (s === 'night') { await page.click('#btn-night'); await page.waitForTimeout(700); await snap('night'); await page.click('#screen-night [data-back]'); await page.waitForTimeout(600); continue; }
-  if (s === 'roll') { await page.click('#btn-roll'); await page.waitForTimeout(900); await snap('roll'); await page.click('#screen-roll [data-back]'); await page.waitForTimeout(600); continue; }
+  if (s.startsWith('launch@')) { await W(+s.slice(7)); await snap(s.replace('@', '-')); continue; }
+  if (s.startsWith('snap:')) { await snap(s.slice(5)); continue; }
+  if (s.startsWith('tool:')) { await click(`.editor [data-tool="${s.slice(5)}"]`); await W(1500); await snap('tool-' + s.slice(5)); continue; }
+  switch (s) {
+    case 'wait': await W(1500); break;
+    case 'continue': await click('.welcome .btn-primary'); await W(1800); await snap('after-welcome'); break;
+    case 'cam': await page.waitForSelector('.launch', { state: 'detached', timeout: 15000 }).catch(() => {}); await W(1500); await snap('camera'); break;
+    case 'film': await click('.mode[data-mode="film"]'); await W(1800); await snap('film-mode'); break;
+    case 'photo': await click('.mode[data-mode="photo"]'); await W(900); await snap('photo-mode'); break;
+    case 'filmsheet': await click('#btn-film'); await W(3500); await snap('film-sheet'); break;
+    case 'yourview': await click('#film-src [data-src="live"]'); await W(3000); await snap('film-sheet-live'); break;
+    case 'closesheet': await click('.sheet.on [data-close]'); await W(700); break;
+    case 'settings': await click('#btn-settings'); await W(900); await snap('settings'); await click('#sheet-settings [data-close]'); await W(600); break;
+    case 'ev': { await click('#btn-ev'); await W(300); const b = await page.locator('#dial').boundingBox(); await page.mouse.move(b.x + b.width / 2, b.y + 20); await page.mouse.down(); await page.mouse.move(b.x + b.width / 2 - 60, b.y + 20, { steps: 6 }); await page.mouse.up(); await W(400); await snap('ev'); await click('#btn-ev'); await W(300); break; }
+    case 'flash': await click('#btn-flash'); await W(300); await snap('flash'); break;
+    case 'nightmode': await click('#btn-nightmode'); await W(800); await snap('night-mode'); break;
+    case 'shoot': await click('#shutter'); await W(700); await snap('shot'); await W(6000); await snap('after-shot'); break;
+    case 'viewer': await click('#btn-roll'); await W(500); await snap('viewer'); await W(5000); await snap('viewer-later'); break;
+    case 'closeviewer': await click('#vw-close'); await W(500); break;
+    case 'edit': await click('#vw-edit'); await W(4000); await snap('editor'); break;
+    case 'curve': await click('.editor [data-x="curve"]'); await W(800); await snap('curve'); break;
+    case 'cancel': await click('.editor [data-e="cancel"]'); await W(700); break;
+    case 'done': await click('.editor [data-e="done"]'); await W(1500); await snap('after-done'); break;
+    case 'darkroom': await click('.mode[data-mode="darkroom"]'); await W(1200); await snap('darkroom'); break;
+    case 'allphotos': await click('#screen-darkroom [data-tab="all"]'); await W(1200); await snap('all-photos'); break;
+    case 'import': await page.locator('input[type=file][multiple]').setInputFiles([path.join(HERE, 'samples', 'landscape.jpg'), path.join(HERE, 'samples', 'people.jpg'), path.join(HERE, 'samples', 'lake.jpg')]); await W(5000); await snap('imported'); break;
+    case 'pickfilm': await click('.editor [data-film="portra400"]'); await W(3000); await snap('film-picked'); break;
+    case 'slide': { const t = page.locator('.editor [data-slider="exposure"] .track, .editor [data-slider="film.grain"] .track').first(); const b = await t.boundingBox(); await page.mouse.move(b.x + b.width / 2, b.y + 14); await page.mouse.down(); await page.mouse.move(b.x + b.width * 0.8, b.y + 14, { steps: 8 }); await page.mouse.up(); await W(1200); await snap('slid'); break; }
+    case 'sheet0': await W(500); await snap('action-sheet'); await click('.action-sheet button[data-i="0"]'); await W(6000); await snap('after-sheet'); break;
+    case 'projects': await click('#screen-darkroom [data-tab="projects"]'); await W(900); break;
+    case 'newproject': await click('#screen-darkroom [data-tab="projects"]').catch(() => {}); await W(500); await click('#screen-darkroom [data-a="new-project"]'); await W(1200); await snap('project-new'); break;
+    case 'project': await click('#screen-darkroom [data-project]'); await W(1200); await snap('project'); break;
+    case 'gridedit': await click('#screen-darkroom [data-photo]'); await W(4000); await snap('editor'); break;
+    case 'look': await click('#screen-darkroom [data-a="look"]'); await W(4000); await snap('look'); break;
+    case 'sky': await click('.mode[data-mode="sky"]'); await W(900); await snap('sky'); break;
+    case 'back': await click('.screen.on [data-a="back"], .screen.on [data-back]'); await W(800); break;
+    default: console.log('unknown step', s);
+  }
 }
-fs.writeFileSync(path.join(OUT, `${prefix}-console.txt`), logs.join('\n'));
-console.log(logs.filter(l => /error|Error/.test(l)).slice(0, 20).join('\n') || 'no errors');
+flush();
+console.log(logs.filter(l => /error|Error|fail/i.test(l)).slice(0, 20).join('\n') || 'no errors');
 await browser.close();

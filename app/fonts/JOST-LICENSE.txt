@@ -1,0 +1,2 @@
+Jost (jost-latin.woff2) — Copyright 2020 The Jost Project Authors (https://github.com/indestructible-type/Jost),
+licensed under the SIL Open Font License, Version 1.1 (full text in OFL.txt in this folder).

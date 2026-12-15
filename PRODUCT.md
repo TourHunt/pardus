@@ -42,7 +42,8 @@ The look is computed, not painted: each stock's datasheet (spectral sensitivity,
 
 - Name: **Pardus** (the leopard's species name; a black panther is a melanistic leopard).
 - Idea: a black panther's rosettes are still there, hidden in the dark coat, revealed only when light rakes across it, like film's latent image that exists before it is developed. Halation is film's own eyeshine.
-- Logo: black rounded camera tile with ghost rosettes revealed by a sweep of light; the lens is an amber panther eye.
+- Logo (2026-12-15 redesign): an anatomically correct leopard silhouette (CC0, PhyloPic, Margot Michaud) on black, with the "PARDUS" wordmark set in Jost. It is minimalist, with no eye or rosette ornament. The bar is a polished first-party app from a Fortune 500 company.
+- Logo (superseded): black rounded camera tile with ghost rosettes revealed by a sweep of light; the lens is an amber panther eye.
 - Owner wants it polished and professional, explicitly not corny, not "vibe-coded", not generic retro.
 - Owner's own reference: their OrBit app's ASCII-character art style and its intro (a film that plays, the wordmark settles, the tagline types in, a `( launch )` capsule with a bit circling its edge). Pardus gets an intro in that spirit, made its own. Update 2026-12-15: the owner dropped the ASCII theme ("scratch the ascii theme") and asked for a cool loading screen and a better logo; the intro and coats are now drawn as vector shapes, and the mark is a panther eye built as a camera aperture.
 

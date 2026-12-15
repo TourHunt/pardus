@@ -12,9 +12,12 @@ final class PhotoCamera: NSObject, AVCapturePhotoCaptureDelegate {
     private var configured = false
     private var pending: CheckedContinuation<Data, Error>?
 
-    func capture() async throws -> String {
+    /// One still at the camera's best quality (Apple's multi-frame processing: Deep Fusion / Smart HDR).
+    /// `flash`: "off", "on" or "auto". `zoom`: the lens as the page labels it (0.5 ultra wide, 1, 2).
+    /// `ev`: exposure bias in stops. Returns the JPEG and the local URL the page can fetch it from.
+    func capture(flash: String = "off", zoom: Double = 1, ev: Double = 0) async throws -> (url: String, data: Data) {
         guard await AVCaptureDevice.requestAccess(for: .video) else { throw PardusError.noCamera }
-        try await run { try self.configure(); self.session.startRunning() }
+        try await run { try self.configure(); self.apply(zoom: zoom, ev: ev); self.session.startRunning() }
         await settle()
         let data: Data = try await withCheckedThrowingContinuation { k in
             queue.async {
@@ -22,11 +25,13 @@ final class PhotoCamera: NSObject, AVCapturePhotoCaptureDelegate {
                 let settings = AVCapturePhotoSettings(format: [AVVideoCodecKey: AVVideoCodecType.jpeg])
                 settings.maxPhotoDimensions = self.output.maxPhotoDimensions
                 settings.photoQualityPrioritization = .quality
+                let mode: AVCaptureDevice.FlashMode = flash == "on" ? .on : flash == "auto" ? .auto : .off
+                if self.output.supportedFlashModes.contains(mode) { settings.flashMode = mode }
                 self.output.capturePhoto(with: settings, delegate: self)
             }
         }
         try await run { self.session.stopRunning() }
-        return try LocalServer.shared.publish(data, ext: "jpg")
+        return (try LocalServer.shared.publish(data, ext: "jpg"), data)
     }
 
     private func run(_ work: @escaping () throws -> Void) async throws {
@@ -44,10 +49,25 @@ final class PhotoCamera: NSObject, AVCapturePhotoCaptureDelegate {
         }
     }
 
+    /// Zoom factor of the device that the page calls "1×" (the wide lens). 1 when there is no ultra wide.
+    private var wideFactor: CGFloat = 1
+
+    private func apply(zoom: Double, ev: Double) {
+        guard let d = device, (try? d.lockForConfiguration()) != nil else { return }
+        let z = CGFloat(zoom) * wideFactor
+        d.videoZoomFactor = min(max(z, d.minAvailableVideoZoomFactor), min(d.maxAvailableVideoZoomFactor, 10 * wideFactor))
+        d.setExposureTargetBias(min(max(Float(ev), d.minExposureTargetBias), d.maxExposureTargetBias), completionHandler: nil)
+        d.unlockForConfiguration()
+    }
+
     private func configure() throws {
         if configured { return }
-        guard let dev = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back) else { throw PardusError.noCamera }
+        // a virtual camera with the ultra wide switches lenses by zoom factor, as the Camera app does
+        let virtual = AVCaptureDevice.default(.builtInTripleCamera, for: .video, position: .back)
+            ?? AVCaptureDevice.default(.builtInDualWideCamera, for: .video, position: .back)
+        guard let dev = virtual ?? AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back) else { throw PardusError.noCamera }
         device = dev
+        if virtual != nil, let first = dev.virtualDeviceSwitchOverVideoZoomFactors.first { wideFactor = CGFloat(first.doubleValue) }
         session.beginConfiguration()
         session.sessionPreset = .photo
         let input = try AVCaptureDeviceInput(device: dev)

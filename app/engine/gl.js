@@ -276,7 +276,20 @@ export class FilmRenderer {
 
   // Render the whole frame at outW wide. If `onTile` is given, tiles are read back and passed to it
   // (for exports); otherwise the result is drawn to the canvas, which must then be one tile.
-  render(P, { outW, crop = true, seed = 1, tile = 0, onTile = null } = {}) {
+  render(P, opts = {}) {
+    const it = this.#tiles(P, opts); let r;
+    while (!(r = it.next()).done);
+    return r.value;
+  }
+  // Same as render with onTile, but yields to the event loop between tiles so a full-resolution develop never
+  // freezes the live viewfinder for more than one tile's work.
+  async renderAsync(P, opts = {}) {
+    const it = this.#tiles(P, opts); let r;
+    while (!(r = it.next()).done) { opts.onProgress?.(r.value); await new Promise(res => setTimeout(res, 0)); }
+    return r.value;
+  }
+
+  *#tiles(P, { outW, crop = true, seed = 1, tile = 0, onTile = null } = {}) {
     const gl = this.gl;
     const fr = this.frame(P, outW, crop);
     const { W, H, umPerPx } = fr;
@@ -345,6 +358,7 @@ export class FilmRenderer {
         gl.bindFramebuffer(gl.FRAMEBUFFER, this.outT.fb);
         gl.readPixels(pad, pad, iw, ih, gl.RGBA, gl.UNSIGNED_BYTE, px);
         onTile({ x: tx, y: H - ty - ih, w: iw, h: ih, pixels: px, flipY: true, W, H });
+        yield Math.min(1, (ty * W + (tx + iw) * ih) / (W * H));   // fraction of the frame done
       }
     }
     return { W, H, umPerPx, sigma, grainSig, grainR, edgeGrow };

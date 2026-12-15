@@ -30,8 +30,9 @@ targets:
       properties:
         CFBundleDisplayName: Pardus
         UILaunchScreen:
-          UIColorName: ""
+          UIColorName: LaunchBackground
         UIStatusBarStyle: UIStatusBarStyleLightContent
+        UIStatusBarHidden: true
         UIViewControllerBasedStatusBarAppearance: false
         UIRequiresFullScreen: true
         UISupportedInterfaceOrientations:

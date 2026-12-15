@@ -14,7 +14,7 @@ struct PardusApp: App {
                 }
             }
             .preferredColorScheme(.dark)
-            .statusBarHidden(false)
+            .statusBarHidden(true)          // a camera: the top band belongs to the controls round the Dynamic Island
             .fullScreenCover(item: $bridge.sky) { mode in
                 SkyView(mode: mode) { developURL in bridge.skyFinished(developURL: developURL) }
             }

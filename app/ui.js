@@ -1,0 +1,93 @@
+// Small shared UI pieces: native bridge, toast, action sheet, saving and sharing.
+export const $ = id => document.getElementById(id);
+export const native = window.webkit?.messageHandlers?.pardus || null;
+export const nativeCall = msg => native.postMessage(msg);          // resolves with the app's reply, rejects with its error
+export const sleep = ms => new Promise(r => setTimeout(r, ms));
+export const frame = () => new Promise(r => requestAnimationFrame(() => r()));
+export const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+export const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+export function haptic(style = 'light') { if (native) nativeCall({ cmd: 'haptic', style }).catch(() => {}); }
+
+let toastT = 0;
+export function toast(text, ms = 2200) {
+  const t = $('toast'); t.textContent = text; t.classList.add('on');
+  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), ms);
+}
+
+/** iOS-style action sheet. Resolves with the chosen action's value, or null on Cancel. */
+export function actionSheet({ title = '', message = '', actions = [] }) {
+  const el = $('action-sheet');
+  el.innerHTML = `<div class="as-box"><div class="as-group">${title || message ? `<div class="as-head">${title ? `<b>${esc(title)}</b>` : ''}${esc(message)}</div>` : ''}${actions.map((a, i) => `<button data-i="${i}" class="${a.destructive ? 'destructive' : ''}">${esc(a.label)}</button>`).join('')}</div><div class="as-group cancel"><button data-i="-1">Cancel</button></div></div>`;
+  el.hidden = false; requestAnimationFrame(() => el.classList.add('on'));
+  return new Promise(res => {
+    const done = v => { el.classList.remove('on'); setTimeout(() => { el.hidden = true; el.innerHTML = ''; }, 260); el.onclick = null; res(v); };
+    el.onclick = e => {
+      const b = e.target.closest('button');
+      if (!b) { if (e.target === el) done(null); return; }
+      const i = +b.dataset.i; done(i < 0 ? null : actions[i].value ?? actions[i].label);
+    };
+  });
+}
+
+async function blobToBase64(blob) {
+  const buf = new Uint8Array(await blob.arrayBuffer()); let s = '';
+  for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+/** In the app: straight into Photos. In Safari: the share sheet (Save Image), or a download. */
+export async function saveToPhotos(blob, name, { quiet = false } = {}) {
+  if (native) {
+    try { await nativeCall({ cmd: 'save', data: await blobToBase64(blob) }); if (!quiet) { toast('Saved to Photos'); haptic('success'); } return true; }
+    catch (e) { toast(String(e?.message || e)); return false; }
+  }
+  return share(blob, name);
+}
+export async function share(blob, name) {
+  const file = new File([blob], name, { type: 'image/jpeg' });
+  if (navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); return true; } catch (e) { if (e.name === 'AbortError') return false; }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  toast('Saved to Downloads');
+  return true;
+}
+export const fileName = (label, ts = Date.now()) => `Pardus ${label} ${new Date(ts).toISOString().slice(0, 19).replace(/[:T]/g, '-')}.jpg`;
+export function when(ts) {
+  const d = new Date(ts), now = new Date(), day = 864e5;
+  const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  if (d.toDateString() === now.toDateString()) return `Today, ${time}`;
+  if (new Date(now - day).toDateString() === d.toDateString()) return `Yesterday, ${time}`;
+  return d.toLocaleDateString([], { day: 'numeric', month: 'short', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric' }) + `, ${time}`;
+}
+
+/** Drag-down to dismiss for a sheet, drag-up to expand a detent sheet. */
+export function sheetGestures(sh, close) {
+  let y0 = null, dy = 0;
+  const head = sh.querySelector('header'), grab = sh.querySelector('.grab'), body = sh.querySelector('.body');
+  const start = e => { if (body.scrollTop > 0 && e.currentTarget !== grab) return; y0 = e.touches[0].clientY; dy = 0; };
+  head.addEventListener('touchstart', start, { passive: true }); grab.addEventListener('touchstart', start, { passive: true });
+  sh.addEventListener('touchmove', e => { if (y0 == null) return; dy = e.touches[0].clientY - y0; sh.style.transition = 'none'; sh.style.transform = `translateY(${Math.max(0, dy)}px)`; }, { passive: true });
+  sh.addEventListener('touchend', () => {
+    if (y0 == null) return; y0 = null; sh.style.transition = ''; sh.style.transform = '';
+    if (sh.classList.contains('detent')) {
+      if (dy < -40) return sh.classList.add('full');
+      if (dy > 80 && sh.classList.contains('full')) return sh.classList.remove('full');
+    }
+    if (dy > 110) close();
+  });
+  if (sh.classList.contains('detent')) grab.addEventListener('click', () => sh.classList.toggle('full'));
+}
+
+/** iOS edge-swipe back on a pushed screen. */
+export function edgeSwipe(el, back) {
+  let x0 = null, t0 = 0, dx = 0;
+  el.addEventListener('touchstart', e => { const t = e.touches[0]; if (t.clientX > 24) return; x0 = t.clientX; t0 = performance.now(); dx = 0; el.style.transition = 'none'; }, { passive: true });
+  el.addEventListener('touchmove', e => { if (x0 == null) return; dx = Math.max(0, e.touches[0].clientX - x0); el.style.transform = `translateX(${dx}px)`; }, { passive: true });
+  el.addEventListener('touchend', () => {
+    if (x0 == null) return; x0 = null; el.style.transition = ''; el.style.transform = '';
+    const v = dx / Math.max(1, performance.now() - t0);
+    if (dx > innerWidth * 0.35 || (v > 0.5 && dx > 40)) back();
+  });
+}

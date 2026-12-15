@@ -22,7 +22,8 @@ enum PardusError: LocalizedError {
 }
 
 /// Messages from the page (`webkit.messageHandlers.pardus.postMessage({cmd, ...})` returns a Promise):
-///   capture → full-resolution photo from the native camera, `{url}` the page can fetch
+///   capture → full-resolution photo from the native camera, `{url, saved}`; options `flash`, `save`, `zoom`, `ev`
+///   haptic  → `{style}`: light, medium, rigid, select or success
 ///   save    → `{data: base64 JPEG}` added to the photo library
 ///   moon / stars → opens the native sky screens; resolves `{url}` if the user chose to develop the result
 ///   info    → `{native: true, version}`
@@ -43,8 +44,18 @@ final class Bridge: NSObject, ObservableObject, WKScriptMessageHandlerWithReply,
             let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
             replyHandler(["native": true, "version": v], nil)
         case "capture":
+            // options: flash "off" | "on" | "auto"; save true adds the unedited photo straight to the library
+            let flash = body["flash"] as? String ?? "off"
+            let saveOriginal = body["save"] as? Bool ?? false
+            let zoom = (body["zoom"] as? NSNumber)?.doubleValue ?? 1
+            let ev = (body["ev"] as? NSNumber)?.doubleValue ?? 0
             Task { @MainActor in
-                do { replyHandler(["url": try await self.camera.capture()], nil) }
+                do {
+                    let shot = try await self.camera.capture(flash: flash, zoom: zoom, ev: ev)
+                    var saved = false
+                    if saveOriginal { saved = (try? await PhotoLibrary.save(photo: shot.data)) != nil }
+                    replyHandler(["url": shot.url, "saved": saved], nil)
+                }
                 catch { replyHandler(nil, error.localizedDescription) }
             }
         case "save":
@@ -55,6 +66,19 @@ final class Bridge: NSObject, ObservableObject, WKScriptMessageHandlerWithReply,
                 do { try await PhotoLibrary.save(photo: data); replyHandler(["saved": true], nil) }
                 catch { replyHandler(nil, error.localizedDescription) }
             }
+        case "haptic":
+            // "light" | "medium" | "rigid" | "select" | "success"
+            let style = body["style"] as? String ?? "light"
+            DispatchQueue.main.async {
+                switch style {
+                case "select": UISelectionFeedbackGenerator().selectionChanged()
+                case "success": UINotificationFeedbackGenerator().notificationOccurred(.success)
+                case "medium": UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                case "rigid": UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
+                default: UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                }
+            }
+            replyHandler(["ok": true], nil)
         case "moon", "stars":
             skyReply?(nil, "replaced")
             skyReply = replyHandler
@@ -88,6 +112,11 @@ final class Bridge: NSObject, ObservableObject, WKScriptMessageHandlerWithReply,
     // A killed web content process (memory pressure during a big render) reloads instead of leaving a blank screen.
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         webView.reload()
+    }
+
+    // Each load starts with fresh CSS, so the safe-area insets are sent again.
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        (webView as? PardusWebView)?.pushInsets(force: true)
     }
 }
 
