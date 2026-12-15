@@ -599,7 +599,7 @@ button.cell:active { background: var(--s4); }
    an editor, the photo chooser, a Studio post) and comes back after. */
 .tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: grid; grid-template-columns: 1fr 1fr; padding: 6px calc(var(--sr) + 24px) calc(var(--sb) + 2px) calc(var(--sl) + 24px); background: rgba(18, 18, 19, .86); -webkit-backdrop-filter: blur(24px) saturate(1.5); backdrop-filter: blur(24px) saturate(1.5); border-top: .5px solid var(--line); transform: translateY(110%); transition: transform .38s var(--sheet); }
 .tabbar.on { transform: none; }
-.tabbar button { display: grid; justify-items: center; gap: 2px; padding: 4px 0; font-size: 10px; font-weight: 600; letter-spacing: .01em; color: var(--ink3); transition: color .2s; }
+.tabbar button { display: grid; justify-items: center; gap: 2px; padding: 4px 0; font-size: 11px; font-weight: 600; letter-spacing: .01em; color: var(--ink3); transition: color .2s; }
 .tabbar button .i { width: 26px; height: 26px; }
 .tabbar button[aria-selected="true"] { color: var(--amber); }
 .tabbar button:active { opacity: .6; }
