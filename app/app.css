@@ -74,27 +74,13 @@ input[type="range"]::-moz-range-thumb { width: 26px; height: 26px; border: 0; bo
 /* ------------------------------------------------------------------ launch + welcome */
 .launch { position: fixed; inset: 0; z-index: 100; background: #000; display: grid; place-items: center; transition: opacity .42s var(--ease); }
 .launch.out { opacity: 0; pointer-events: none; }
-/* the light: a soft amber pool behind the cat that blooms in, drifting with it from the left */
-.launch-mark { position: relative; display: grid; justify-items: center; gap: 26px; transition: transform .9s var(--ease); }
-.launch-glow { position: absolute; left: 50%; top: 42px; width: 340px; height: 230px; margin: -115px 0 0 -170px; border-radius: 50%; pointer-events: none;
-  background: radial-gradient(closest-side, rgba(247, 178, 82, .92), rgba(240, 158, 52, .62) 38%, rgba(236, 150, 44, .2) 70%, rgba(236, 150, 44, 0));
-  opacity: 0; transform: translateX(-40px) scale(.3); transition: opacity 1s var(--ease), transform 1.4s var(--ease); }
-/* the cat: black against the light, turning in from a slight angle and settling flat */
-.launch-cat { position: relative; width: 168px; height: auto; color: #050403; opacity: 0; transform: perspective(420px) translateX(-22px) rotateY(-32deg) scale(.92); transform-origin: 60% 50%;
-  transition: opacity .55s var(--ease) .12s, transform 1.35s var(--ease) .05s; }
-/* the P: light through the rosette, traced stem first */
-/* the P surfaces like light rising up the thigh: revealed from the belly upward */
-.launch-p { clip-path: inset(100% 0 0 0); transition: clip-path .8s cubic-bezier(.6, 0, .2, 1) .8s; filter: drop-shadow(0 0 24px rgba(255, 190, 100, .9)); }
-.launch-word { position: relative; display: flex; gap: .34em; font: 500 15px/1 'Jost', var(--sans); letter-spacing: 0; color: var(--ink); }
-.launch-word span { opacity: 0; transform: translateY(6px); transition: opacity .6s var(--ease), transform .6s var(--ease); transition-delay: calc(1s + var(--i) * 45ms); }
-.launch.in .launch-glow { opacity: 1; transform: none; }
-.launch.in .launch-cat { opacity: 1; transform: none; }
-.launch.in .launch-p { clip-path: inset(0 0 0 0); }
-.launch.in .launch-word span { opacity: 1; transform: none; }
-.launch.out .launch-glow { opacity: 0; transform: scale(1.7); transition: opacity .46s var(--ease), transform .46s var(--ease); }
-.launch.out .launch-mark { transform: scale(1.04); transition-duration: .46s; }
+/* amber on black and nothing else: the rig (app/brand/intro.js) does the motion; CSS only fades */
+.launch-mark { position: relative; display: grid; justify-items: center; gap: 30px; transition: transform .9s var(--ease); }
+.launch-cat { position: relative; width: 360px; height: auto; overflow: visible; color: var(--amber); opacity: 0; transition: opacity .32s cubic-bezier(.2, 0, 0, 1) .05s; }
+.launch-word { font: 500 13px/1 'Jost', var(--sans); letter-spacing: .42em; margin-right: -.42em; color: var(--ink); opacity: 0; transition: opacity .5s cubic-bezier(.2, 0, 0, 1) 1.25s; }
+.launch.in .launch-cat, .launch.in .launch-word { opacity: 1; }
 .launch.still * { transition: none !important; }
-.welcome { position: absolute; inset: 0; display: flex; flex-direction: column; padding: calc(var(--st) + 168px) 32px calc(var(--sb) + 20px); opacity: 0; pointer-events: none; transition: opacity .6s var(--ease) .15s; }
+.welcome { position: absolute; inset: 0; display: flex; flex-direction: column; padding: calc(var(--st) + 204px) 32px calc(var(--sb) + 20px); opacity: 0; pointer-events: none; transition: opacity .6s var(--ease) .15s; }
 .launch.welcoming .launch-mark { transform: translateY(calc(-50dvh + var(--st) + 92px)) scale(.78); }
 .launch.welcoming .welcome { opacity: 1; pointer-events: auto; }
 .welcome h1 { font: 700 34px/1.12 var(--display); letter-spacing: -.03em; margin-bottom: 36px; }

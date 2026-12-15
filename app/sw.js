@@ -5,7 +5,7 @@ const SHELL = [
   'film.js', 'ui.js', 'store.js', 'night.js', 'pipeline.js', 'darkroom.js',
   'camera.js', 'studio.js', 'studio.css',
   'engine/model.js', 'engine/gl.js', 'engine/spectral.js', 'engine/stocks.js', 'engine/develop.js',
-  'brand/mark.js', 'brand/intro.js', 'brand/panther.js', 'brand/latent.js',
+  'brand/mark.js', 'brand/pmark.js', 'brand/intro.js', 'brand/panther.js', 'brand/latent.js',
   'fonts/jost-latin.woff2', 'samples/sample.jpg',
   'icons/pardus.svg', 'icons/squircle.svg', 'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
