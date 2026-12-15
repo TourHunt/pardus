@@ -128,7 +128,7 @@ export class Darkroom {
     this.el.classList.toggle('selecting', this.selecting);
     this.el.innerHTML = `
       <div class="nav">
-        <button class="back" data-a="back">${ic('i-chev-left')}${inProject ? 'Darkroom' : 'Camera'}</button>
+        ${this.selecting ? `<button class="text-btn" data-a="all">${this.sel.size === list.length ? 'Deselect All' : 'Select All'}</button>` : `<button class="back" data-a="back">${ic('i-chev-left')}${inProject ? 'Darkroom' : 'Camera'}</button>`}
         <h1 class="nav-title">${esc(this.selecting ? (this.sel.size ? `${this.sel.size} Selected` : 'Select Photos') : title)}</h1>
         <div class="nav-actions">
           ${showSelect ? `<button class="text-btn" data-a="select">${this.selecting ? 'Done' : 'Select'}</button>` : ''}
@@ -198,6 +198,7 @@ export class Darkroom {
         this.sel.has(id) ? this.sel.delete(id) : this.sel.add(id); b.setAttribute('aria-selected', String(this.sel.has(id))); haptic('select');
         const tb = el.querySelector('.toolbar'); if (tb) tb.outerHTML = this.toolbar(this.view.name === 'project'); this.wireToolbar(project);
         el.querySelector('.nav-title').textContent = this.sel.size ? `${this.sel.size} Selected` : 'Select Photos';
+        const all = el.querySelector('[data-a="all"]'); if (all) all.textContent = this.sel.size === list.length ? 'Deselect All' : 'Select All';
         return;
       }
       this.editor.open(id, { onDone: () => this.render() });
@@ -205,6 +206,7 @@ export class Darkroom {
     const act = {
       back: () => this.back(),
       select: () => this.setSelecting(!this.selecting),
+      all: () => { if (this.sel.size === list.length) this.sel.clear(); else list.forEach(p => this.sel.add(p.id)); haptic('select'); this.render(); },
       studio: () => this.onStudio([]),
       add: () => {
         // the picker must open straight from the tap (Safari), so "Add from iPhone" is its own button below

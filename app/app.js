@@ -9,13 +9,14 @@ import { launch } from './brand/intro.js';
 import { drawLatent } from './brand/latent.js';
 import { renderRecord, needsRender } from './pipeline.js';
 import { Darkroom, choosePhotos } from './darkroom.js';
-import { Studio } from './studio.js';
+import { Studio, chooseStart } from './studio.js';
 import { createCamera, ASPECTS, loadPublished } from './camera.js';
 import { $, native, nativeCall, sleep, frame, haptic, toast, actionSheet, saveToPhotos, share, fileName, when, sheetGestures, edgeSwipe, esc } from './ui.js';
 
 // ---------------------------------------------------------------- state
-const DEFAULTS = { ...FILM_DEFAULT, mode: 'photo', facing: 'environment', flash: 'off', night: false, aspect: '4:3', grid: false, level: false, autoSave: !!native, mirror: true, hq: false };
+const DEFAULTS = { ...FILM_DEFAULT, mode: 'photo', facing: 'environment', flash: 'off', night: false, aspect: '4:3', grid: false, level: true, autoSave: !!native, mirror: true, hq: false };
 const state = { ...DEFAULTS, ...safeJSON(localStorage.getItem('pardus.v2')) };
+if (!state.levelSeen) { state.level = true; state.levelSeen = true; }   // the level used to start off; turn it on once
 state.night = false;                                  // night mode and zoom are per-session, like the Camera app
 if (!ASPECTS[state.aspect]) state.aspect = '4:3';
 function safeJSON(s) { try { return JSON.parse(s) || {}; } catch { return {}; } }
@@ -400,28 +401,59 @@ function focusAt(cx, cy, lock = false) {
 })();
 
 // ---------------------------------------------------------------- level
-let levelOn = false, tilt = 0, wasFlat = false;
+// Like the iPhone camera: held upright, a broken line whose middle follows the horizon and snaps into one
+// amber line when straight; pointed down, a crosshair that floats until it sits on the fixed one.
+// In the app the gravity comes from CoreMotion (no permission needed); in Safari from devicemotion.
+let levelOn = false, levelSrc = null, lv = null, lvLocked = false, lvMode = '';
 async function setLevel(on) {
+  on = !!on;
   $('level').hidden = !on;
   if (on === levelOn) return;
-  levelOn = on;
-  if (!on) { removeEventListener('devicemotion', onMotion); return; }
-  try { if (typeof DeviceMotionEvent !== 'undefined' && DeviceMotionEvent.requestPermission) await DeviceMotionEvent.requestPermission(); } catch { /* needs a tap first in Safari */ }
-  addEventListener('devicemotion', onMotion);
+  levelOn = on; lv = null; lvLocked = false;
+  if (!on) {
+    if (levelSrc === 'native') nativeCall({ cmd: 'motion.stop' }).catch(() => {});
+    removeEventListener('devicemotion', onWebMotion); levelSrc = null; return;
+  }
+  if (native) { levelSrc = 'native'; nativeCall({ cmd: 'motion.start' }).catch(() => { levelSrc = 'web'; webMotion(); }); }
+  else { levelSrc = 'web'; webMotion(); }
 }
-function onMotion(e) {
+async function webMotion() {
+  try { if (typeof DeviceMotionEvent !== 'undefined' && DeviceMotionEvent.requestPermission) await DeviceMotionEvent.requestPermission(); } catch { /* Safari wants a tap first; retried on the next one */ }
+  addEventListener('devicemotion', onWebMotion);
+}
+addEventListener('pointerup', () => { if (levelOn && levelSrc === 'web' && !lv) webMotion(); });
+addEventListener('pardus-camera', e => { const d = e.detail; if (d?.type === 'motion' && levelOn) onGravity(d.x, d.y, d.z); });
+function onWebMotion(e) {
   const a = e.accelerationIncludingGravity; if (!a || a.x == null) return;
-  const g = Math.hypot(a.x, a.y, a.z) || 1, el = $('level');
-  let r = Math.atan2(a.x, a.y) * 180 / Math.PI;           // 0 when upright; turning the phone moves it either way
-  if (r > 90) r -= 180; else if (r < -90) r += 180;
-  tilt = tilt * 0.75 + r * 0.25;
-  const away = Math.abs(a.z) / g > 0.8 || Math.abs(tilt) > 20;   // lying flat, or far off level: the guide would only distract
-  el.classList.toggle('away', away);
-  const flat = !away && Math.abs(tilt) < 1;
-  el.classList.toggle('flat', flat);
-  el.style.setProperty('--roll', (flat ? 0 : tilt).toFixed(2) + 'deg');
-  if (flat && !wasFlat) haptic('select');
-  wasFlat = flat;
+  const g = Math.hypot(a.x, a.y, a.z) || 1;
+  onGravity(-a.x / g, -a.y / g, -a.z / g);            // the spec reports the push against gravity; flip it to "down"
+}
+const DEG = 180 / Math.PI;
+function onGravity(x, y, z) {
+  // gravity in device axes (x right, y up, z out of the screen), smoothed
+  lv = lv ? { x: lv.x * 0.7 + x * 0.3, y: lv.y * 0.7 + y * 0.3, z: lv.z * 0.7 + z * 0.3 } : { x, y, z };
+  const el = $('level');
+  let mode, dev = 0, base = 0, dx = 0, dy = 0;
+  if (lv.z < -0.88) {                                       // camera pointing at the floor
+    mode = 'down';
+    dx = Math.asin(Math.max(-1, Math.min(1, lv.x))) * DEG; dy = Math.asin(Math.max(-1, Math.min(1, lv.y))) * DEG;
+    dev = Math.hypot(dx, dy);
+  } else if (Math.abs(lv.z) < 0.75) {                        // held up: how far the phone is turned from the nearest edge
+    const roll = Math.atan2(-lv.x, -lv.y) * DEG;           // 0 upright, +90 turned clockwise onto its side
+    base = Math.round(roll / 90) * 90; dev = roll - base;
+    mode = Math.abs(dev) <= 12 ? 'horizon' : 'away';
+  } else mode = 'away';
+  // amber inside 1°, released past 1.6° so it doesn't flicker at the edge
+  const locked = mode !== 'away' && Math.abs(dev) < (lvLocked ? 1.6 : 1);
+  if (locked && !lvLocked) haptic('select');
+  lvLocked = locked;
+  if (mode !== lvMode) { el.dataset.mode = mode; lvMode = mode; }
+  el.classList.toggle('flat', locked);
+  el.style.setProperty('--base', -base + 'deg');
+  el.style.setProperty('--roll', (locked ? 0 : -dev).toFixed(2) + 'deg');
+  const k = 3.2;                                            // px per degree for the floating crosshair
+  el.style.setProperty('--dx', (locked ? 0 : Math.max(-60, Math.min(60, dx * k))).toFixed(1) + 'px');
+  el.style.setProperty('--dy', (locked ? 0 : Math.max(-60, Math.min(60, -dy * k))).toFixed(1) + 'px');
 }
 
 // ---------------------------------------------------------------- modes
@@ -471,7 +503,8 @@ async function openStudio(ids) {
     const blank = studio.newPost.bind(studio);
     studio.newPost = async (ids = []) => {
       if (!ids.length) { const picked = await choosePhotos({ title: 'New Post', action: 'Next' }); if (picked == null) return; ids = picked; }
-      return blank(ids);
+      const start = await chooseStart(ids.length); if (!start) return;
+      return blank(ids, start);
     };
   }
   if (screen !== $('screen-darkroom')) openScreen('darkroom');
@@ -482,7 +515,7 @@ function openScreen(name) {
   closeSheet();
   const el = $(name === 'darkroom' ? 'screen-darkroom' : 'screen-sky');
   if (screen && screen !== el) screen.classList.remove('on');
-  screen = el; requestAnimationFrame(() => el.classList.add('on'));
+  screen = el; setLevel(false); requestAnimationFrame(() => el.classList.add('on'));
   paused = true; placePreview();
   setTimeout(() => { if (screen) stopCamera(); }, 450);
   if (name === 'darkroom') { darkroom.open(); setTab('library'); }
@@ -490,7 +523,7 @@ function openScreen(name) {
 }
 function closeScreens() {
   if (!screen) return;
-  screen.classList.remove('on'); $('screen-studio').classList.remove('on'); showTabs(false); screen = null; paused = false; setModeUI(state.mode);
+  screen.classList.remove('on'); $('screen-studio').classList.remove('on'); showTabs(false); screen = null; paused = false; setModeUI(state.mode); setLevel(state.level);
   if (!camera?.live && !document.hidden) startCamera(); else placePreview();
 }
 document.querySelectorAll('[data-back]').forEach(b => b.addEventListener('click', closeScreens));
@@ -799,7 +832,7 @@ function renderSettings() {
     <div class="cells">
       <div class="cell stack"><div class="row"><span>Aspect ratio</span><span class="val">${state.aspect === '1:1' ? 'Square' : state.aspect}</span></div>${seg('aspect', [['1:1', 'Square'], ['4:3', '4:3'], ['16:9', '16:9']], state.aspect)}<div class="note">For photos. On film, the frame size sets the shape.</div></div>
       ${tog('grid', 'Grid', state.grid, 'Rule-of-thirds lines to line up the horizon and your subject.')}
-      ${tog('level', 'Level', state.level, 'A line in the middle that turns amber when the camera is straight.')}
+      ${tog('level', 'Level', state.level, 'Turns amber when the camera is straight, held up or pointed down.')}
     </div>
     <div class="group-title">Film · ${esc(st.name)}</div>
     <div class="cells">
@@ -815,7 +848,7 @@ function renderSettings() {
     <div class="footnote">1× is the film’s real, measured character at this frame size.</div>
     <div class="group-title">Camera</div>
     <div class="cells">
-      ${native ? tog('autoSave', 'Save to Photos', state.autoSave, 'Every photo also goes to your library as you shoot.') : tog('hq', 'Full resolution', state.hq, 'The shutter opens the iPhone camera for a full-size photo, then Pardus develops it.')}
+      ${native ? tog('autoSave', 'Save to camera roll', state.autoSave, state.autoSave ? 'Every photo also goes to your iPhone camera roll as you shoot.' : 'Photos stay in Pardus. Export them from the Darkroom when you want them.') : tog('hq', 'Full resolution', state.hq, 'The shutter opens the iPhone camera for a full-size photo, then Pardus develops it.')}
       ${tog('mirror', 'Mirror front camera', state.mirror, 'Selfies come out as you saw them on screen.')}
     </div>
     <div class="group-title">About</div>
@@ -832,9 +865,9 @@ function renderSettings() {
     r.style.setProperty('--p', ((v - r.min) / (r.max - r.min) * 100).toFixed(1) + '%');
     $('v-' + k).textContent = k === 'age' ? (v ? `${v} decade${v === 1 ? '' : 's'}` : 'New') : x(v);
   }));
-  body.querySelectorAll('[data-toggle]').forEach(t => t.addEventListener('change', () => { state[t.dataset.toggle] = t.checked; save(); refresh(); haptic('select'); }));
+  body.querySelectorAll('[data-toggle]').forEach(t => t.addEventListener('change', () => { state[t.dataset.toggle] = t.checked; save(); refresh(); haptic('select'); if (t.dataset.toggle === 'autoSave') renderSettings(); }));
   $('btn-reset').addEventListener('click', () => { Object.assign(state, { format: null, ev: 0, light: 'auto', grain: 1, halation: 1, lens: 1, age: null, push: 0 }); save(); refresh(); layout(); syncCamera(); renderSettings(); });
-  if (native) nativeCall({ cmd: 'info' }).then(r => { const v = $('v-version'); if (v) v.textContent = 'Version ' + r.version; }).catch(() => {});
+  if (native) nativeCall({ cmd: 'info' }).then(r => { const v = $('v-version'); if (v) v.textContent = r.build ? `Build ${r.build}` : 'Version ' + r.version; }).catch(() => {});
 }
 
 // ---------------------------------------------------------------- flip
@@ -863,7 +896,7 @@ document.querySelectorAll('.sky-go').forEach(b => b.addEventListener('click', as
 
 // ---------------------------------------------------------------- start
 refresh(); layout(); refreshThumb();
-document.addEventListener('visibilitychange', () => { if (document.hidden) stopCamera(); else if (!screen && !V.on) startCamera(); });
+document.addEventListener('visibilitychange', () => { setLevel(!document.hidden && !screen && state.level); if (document.hidden) stopCamera(); else if (!screen && !V.on) startCamera(); });
 const firstRun = !localStorage.getItem('pardus.seen');
 if (!firstRun || native) startCamera();
 launch({ firstRun, ready: firstRun ? Promise.resolve() : (startP || Promise.resolve()) }).then(() => {

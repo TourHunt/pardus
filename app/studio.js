@@ -9,7 +9,7 @@ import { photos, posts, blobURL } from './store.js';
 import { thumbBlob, toBlob } from './film.js';
 import { needsRender, finalBlob } from './pipeline.js';
 import { loadPublished } from './camera.js';
-import { native, nativeCall, haptic, toast, actionSheet, saveToPhotos, fileName, esc, sleep, when, sheetGestures, edgeSwipe } from './ui.js';
+import { native, nativeCall, haptic, toast, actionSheet, saveToPhotos, saveVideoToPhotos, fileName, esc, sleep, when, sheetGestures, edgeSwipe } from './ui.js';
 
 const ic = (id, cls = 'i') => `<svg class="${cls}" aria-hidden="true"><use href="#${id}"/></svg>`;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -278,6 +278,66 @@ async function decode(blob, maxLong) {
 }
 
 // ======================================================================================== Studio
+// Seamless, as in Scrl: the photos run along one long canvas at alternating sizes and heights, so the slides
+// only make sense swiped together: every seam cuts through a photo. All of it stays freely editable.
+function seamlessDoc(aspect, items) {
+  const d = { v: 1, aspect, slides: 1, bg: '#f3eee4', margin: 0, gap: 0.012, radius: 0, layouts: [], els: [] };
+  const H = hOf(d), big = Math.min(0.74, 0.9 / H) * H, small = big * 0.62;
+  let x = 0.12, i = 0, placed = 0;
+  for (const { pid, ar } of items) {
+    let h = i % 2 ? small : big, w = h * ar;
+    if (w > 1.35) { w = 1.35; h = w / ar; }
+    if (w < 0.42) { w = 0.42; h = w / ar; if (h > H * 0.86) { h = H * 0.86; w = h * ar; } }
+    if (Math.ceil(x + w + 0.12) > MAX_SLIDES) break;
+    const y = i % 2 ? H * 0.5 - h / 2 + H * 0.13 : H * 0.5 - h / 2 - H * 0.07;
+    d.els.push({ id: uid(), k: 'img', x, y: Math.max(H * 0.05, Math.min(H * 0.95 - h, y)), w, h, rot: 0, ph: { pid, z: 1, cx: 0.5, cy: 0.5 } });
+    x += w + (i % 2 ? 0.1 : 0.07); i++; placed++;
+  }
+  d.slides = clamp(Math.ceil(x - 0.07 + 0.1), 1, MAX_SLIDES);
+  d.layouts = Array(d.slides).fill('blank');
+  if (placed < items.length) toast(`${items.length - placed} didn’t fit. A post holds up to 10 slides.`);
+  return d;
+}
+
+// The start of a post, as in Scrl: pick its shape and how the photos flow. Everything stays editable after.
+const START_FORMATS = [['4:5', 'Post', '4:5'], ['1:1', 'Square', '1:1'], ['9:16', 'Story', '9:16']];
+const START_STYLES = [
+  ['carousel', 'Carousel', 'One photo to a slide.', [[.06, .1, .88, .8], [1.06, .1, .88, .8], [2.06, .1, .88, .8]]],
+  ['seamless', 'Seamless', 'Photos run across the seams, so it swipes as one.', [[.12, .14, .9, .56], [1.12, .44, .62, .44], [1.82, .1, .96, .62]]],
+  ['panorama', 'Panorama', 'The first photo stretches across the slides.', [[0, 0, 3, 1]]],
+];
+export function chooseStart(count) {
+  let aspect = localStorage.getItem('pardus.st.aspect') || '4:5', style = localStorage.getItem('pardus.st.style') || (count > 1 ? 'seamless' : 'carousel');
+  const el = document.createElement('div'); el.className = 'st-start';
+  const pic = (rects, ar) => {
+    const h = 34 * ar, W = 3 * 34;
+    return `<svg viewBox="0 0 ${W} ${h}" width="${W}" height="${h}" aria-hidden="true"><rect width="${W}" height="${h}" rx="3" class="pg"/>${rects.map(([x, y, w, hh]) => `<rect x="${x * 34}" y="${y * h}" width="${w * 34}" height="${hh * h}" rx="2" class="ph"/>`).join('')}<line x1="34" y1="0" x2="34" y2="${h}" class="seam"/><line x1="68" y1="0" x2="68" y2="${h}" class="seam"/></svg>`;
+  };
+  const render = () => {
+    const ar = (START_FORMATS.find(f => f[0] === aspect) ? hOf({ aspect }) : 1.25);
+    el.innerHTML = `<div class="st-start-box" role="dialog" aria-modal="true" aria-label="New post">
+      <div class="st-start-head"><button class="text-btn" data-x>Cancel</button><b>New Post</b><button class="text-btn strong" data-go>Create</button></div>
+      <div class="st-start-sub">${count} photo${count === 1 ? '' : 's'}</div>
+      <div class="seg" role="group" aria-label="Format">${START_FORMATS.map(([v, l]) => `<button data-f="${v}" aria-pressed="${v === aspect}">${l}</button>`).join('')}</div>
+      <div class="st-styles">${START_STYLES.map(([v, l, note, rects]) => `<button class="st-style" data-s="${v}" aria-pressed="${v === style}"><span class="st-style-pic">${pic(rects, Math.min(ar, 1.5))}</span><span class="st-style-txt"><b>${l}</b><span>${note}</span></span></button>`).join('')}</div>
+    </div>`;
+  };
+  render(); document.body.appendChild(el);
+  requestAnimationFrame(() => el.classList.add('on'));
+  return new Promise(res => {
+    const done = v => { el.classList.remove('on'); setTimeout(() => el.remove(), 300); res(v); };
+    el.addEventListener('click', e => {
+      if (e.target === el) return done(null);
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.hasAttribute('data-x')) return done(null);
+      if (b.hasAttribute('data-go')) { localStorage.setItem('pardus.st.aspect', aspect); localStorage.setItem('pardus.st.style', style); haptic('select'); return done({ aspect, style }); }
+      if (b.dataset.f) aspect = b.dataset.f;
+      if (b.dataset.s) style = b.dataset.s;
+      haptic('select'); render();
+    });
+  });
+}
+
 export class Studio {
   constructor({ el, onBack, backLabel = 'Camera' }) {
     this.el = el; this.onBack = onBack; this.backLabel = backLabel;
@@ -363,11 +423,22 @@ export class Studio {
 
   // ------------------------------------------------------------------ editor lifecycle
   /** Start a new post, optionally filled with library photos (in order). */
-  async newPost(photoIds = []) {
+  async newPost(photoIds = [], { aspect = '4:5', style = 'carousel' } = {}) {
     if (!this.home.innerHTML) await this.renderHome();
     const ids = photoIds.filter(x => x != null).slice(0, MAX_SLIDES * 6);
-    const d = blankDoc('4:5', ids.length ? clamp(ids.length, 1, MAX_SLIDES) : 3);
-    if (ids.length) fillPhotos(d, ids, 0);
+    let d;
+    if (style === 'seamless' && ids.length) {
+      const recs = await Promise.all(ids.map(id => photos.get(id)));
+      d = seamlessDoc(aspect, ids.map((pid, i) => ({ pid, ar: (recs[i]?.w || 4) / (recs[i]?.h || 3) })));
+    } else {
+      const pano = style === 'panorama' && ids.length;
+      d = blankDoc(aspect, pano ? (ids.length > 1 ? 3 : 2) : ids.length ? clamp(ids.length, 1, MAX_SLIDES) : 3);
+      if (pano) applyLayout(d, ids.length > 1 ? 'pano3' : 'pano2', 0);
+      if (ids.length) {
+        const n = fillPhotos(d, ids, 0);
+        if (n < ids.length) toast(`${ids.length - n} didn’t fit. A post holds up to 10 slides.`);
+      }
+    }
     const id = await posts.add({ doc: d });
     return this.edit(id, { fresh: true });
   }
@@ -1014,9 +1085,56 @@ export class Studio {
     if (isEmptyDoc(d)) return toast('Add a photo or some text first');
     const a = await actionSheet({
       title: `${n} slide${n === 1 ? '' : 's'} · ${OUT_W} × ${Math.round(OUT_W * H)}`,
-      actions: [{ label: n === 1 ? 'Save to Photos' : `Save ${n} Slides to Photos`, value: 'save' }, { label: 'Share', value: 'share' }, ...(n > 1 ? [{ label: 'Save as One Image', value: 'strip' }] : [])],
+      actions: [{ label: n === 1 ? 'Save to Photos' : `Save ${n} Slides to Photos`, value: 'save' }, ...(n > 1 ? [{ label: 'Scrolling Video', value: 'video' }] : []), { label: 'Share', value: 'share' }, ...(n > 1 ? [{ label: 'Save as One Image', value: 'strip' }] : [])],
     });
+    if (a === 'video') return this.exportVideo();
     if (a) this.export(a);
+  }
+  /** Scrl's moving panorama: a video that holds on the first slide, glides along the whole post, and holds on the last.
+   *  Same shape as the slides, so a Story post makes a 1080 × 1920 Story video. */
+  async exportVideo() {
+    if (typeof MediaRecorder === 'undefined' || !HTMLCanvasElement.prototype.captureStream) return toast('Video export needs a newer iOS');
+    const d = JSON.parse(JSON.stringify(this.doc)), n = d.slides, H = hOf(d);
+    const W = OUT_W, Hp = Math.round((W * H) / 2) * 2;
+    const type = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(t => MediaRecorder.isTypeSupported?.(t));
+    if (!type) return toast('Video export isn’t available here');
+    const cache = new Map(), c = document.createElement('canvas'); c.width = W; c.height = Hp;
+    c.style.cssText = 'position:fixed;left:-9999px;top:0;width:2px;height:2px;pointer-events:none'; document.body.appendChild(c);
+    this.ed.classList.add('busy');
+    try {
+      toast('Preparing video', 60000);
+      const img = await this.exportImages(0, n, W, cache), g = c.getContext('2d');
+      const hold = 0.8, glide = (n - 1) * 1.9, total = hold * 2 + glide;
+      const ease = t => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+      const at = sec => (sec <= hold ? 0 : sec >= hold + glide ? n - 1 : ease((sec - hold) / glide) * (n - 1));
+      drawDoc(g, d, { x0: 0, k: W, img });
+      const stream = c.captureStream(30), chunks = [];
+      const rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 14e6 });
+      rec.ondataavailable = e => { if (e.data?.size) chunks.push(e.data); };
+      const stopped = new Promise(r => { rec.onstop = r; });
+      rec.start(250);
+      const t0 = performance.now();
+      await new Promise(resolve => {
+        const step = () => {
+          const sec = (performance.now() - t0) / 1000;
+          drawDoc(g, d, { x0: at(Math.min(sec, total)), k: W, img });
+          toast(`Recording ${Math.min(100, Math.round((sec / total) * 100))}%`, 60000);
+          if (sec >= total + 0.15) return resolve();
+          requestAnimationFrame(step);
+        };
+        requestAnimationFrame(step);
+      });
+      rec.stop(); await stopped; stream.getTracks().forEach(t => t.stop());
+      const blob = new Blob(chunks, { type: type.split(';')[0] });
+      if (!blob.size) throw new Error('Nothing was recorded.');
+      const name = fileName('Studio').replace('.jpg', type.includes('webm') ? '.webm' : '.mp4');
+      if (await saveVideoToPhotos(blob, name)) { toast(native ? 'Video saved to Photos' : 'Video ready'); haptic('success'); }
+    } catch (e) {
+      toast('Video export failed. ' + String(e?.message || e));
+    } finally {
+      for (const im of cache.values()) im.bmp.close?.();
+      c.remove(); this.ed.classList.remove('busy');
+    }
   }
   /** Bitmaps for every photo touching slides [lo, hi), each decoded only as large as it lands in the export. */
   async exportImages(lo, hi, k, cache) {

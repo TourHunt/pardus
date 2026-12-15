@@ -1,5 +1,7 @@
-// Opening. Every launch: the panther walks out of the dark (a soft light passes over the silhouette) and the
-// wordmark settles, covering camera start-up, then the whole layer fades away. First launch only: the mark rises
+// Opening. Every launch: amber light comes up in the dark like a darkroom safelight, and the black panther is
+// seen against it, turning in from a slight angle as if it had just walked into frame. Then light shows through
+// the one rosette on its coat, tracing the P, and the wordmark settles. It covers camera start-up; on leaving,
+// the light flares and the layer fades. First launch only: the mark rises
 // and a welcome page explains Pardus in three lines, with a plain Continue button.
 import { pantherSVG, PANTHER_W, PANTHER_H } from './panther.js';
 
@@ -9,13 +11,14 @@ const FEATURES = [
   ['i-moon', 'Made for the dark', 'Night mode for dim scenes. Night sky for the Moon and the stars.'],
 ];
 
-export function launch({ firstRun = false, ready = Promise.resolve(), minMs = 900 } = {}) {
+export function launch({ firstRun = false, ready = Promise.resolve(), minMs = 1500 } = {}) {
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const el = document.createElement('div');
   el.className = 'launch' + (reduce ? ' still' : '');
   el.innerHTML = `
     <div class="launch-mark" aria-hidden="true">
-      <svg class="launch-cat" viewBox="0 0 ${PANTHER_W} ${PANTHER_H}">${pantherSVG()}</svg>
+      <div class="launch-glow"></div>
+      <svg class="launch-cat" viewBox="0 0 ${PANTHER_W} ${PANTHER_H}">${pantherSVG({ rosette: '#FFD089', pClass: 'launch-p' })}</svg>
       <div class="launch-word">${[...'PARDUS'].map((c, i) => `<span style="--i:${i}">${c}</span>`).join('')}</div>
     </div>
     ${firstRun ? `
@@ -36,7 +39,7 @@ export function launch({ firstRun = false, ready = Promise.resolve(), minMs = 90
     const leave = () => {
       if (gone) return; gone = true;
       el.classList.add('out');
-      setTimeout(() => { el.remove(); resolve(); }, reduce ? 10 : 420);
+      setTimeout(() => { el.remove(); resolve(); }, reduce ? 10 : 460);
     };
     if (firstRun) {
       setTimeout(() => el.classList.add('welcoming'), reduce ? 0 : 1300);
@@ -45,7 +48,7 @@ export function launch({ firstRun = false, ready = Promise.resolve(), minMs = 90
     } else {
       Promise.all([ready.catch(() => {}), new Promise(r => setTimeout(r, Math.max(0, (reduce ? 0 : minMs) - (performance.now() - t0))))])
         .then(() => setTimeout(leave, 0));
-      setTimeout(leave, 3500);                  // never hold the camera hostage
+      setTimeout(leave, 4000);                  // never hold the camera hostage
     }
   });
 }

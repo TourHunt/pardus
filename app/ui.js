@@ -64,6 +64,17 @@ export async function saveToPhotos(blob, name, { quiet = false } = {}) {
   }
   return share(blob, name);
 }
+export async function saveVideoToPhotos(blob, name) {
+  if (native) {
+    try { await nativeCall({ cmd: 'saveVideo', data: await blobToBase64(blob), ext: /quicktime/.test(blob.type) ? 'mov' : 'mp4' }); return true; }
+    catch (e) { toast(String(e?.message || e)); return false; }
+  }
+  const file = new File([blob], name, { type: blob.type });
+  if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file] }); return true; } catch (e) { if (e.name === 'AbortError') return false; } }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  return true;
+}
 export async function share(blob, name) {
   const file = new File([blob], name, { type: 'image/jpeg' });
   if (navigator.canShare?.({ files: [file] })) {

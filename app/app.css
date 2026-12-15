@@ -74,12 +74,24 @@ input[type="range"]::-moz-range-thumb { width: 26px; height: 26px; border: 0; bo
 /* ------------------------------------------------------------------ launch + welcome */
 .launch { position: fixed; inset: 0; z-index: 100; background: #000; display: grid; place-items: center; transition: opacity .42s var(--ease); }
 .launch.out { opacity: 0; pointer-events: none; }
-.launch-mark { display: grid; justify-items: center; gap: 22px; transition: transform .9s var(--ease); }
-.launch-cat { width: 168px; height: auto; color: var(--ink); opacity: 0; transform: translateX(-14px); clip-path: inset(0 100% 0 0); transition: opacity .7s var(--ease), transform 1.1s var(--ease), clip-path 1.1s var(--ease); }
-.launch-word { display: flex; gap: .34em; font: 500 15px/1 'Jost', var(--sans); letter-spacing: 0; color: var(--ink); }
-.launch-word span { opacity: 0; transform: translateY(6px); transition: opacity .6s var(--ease), transform .6s var(--ease); transition-delay: calc(.45s + var(--i) * 45ms); }
-.launch.in .launch-cat { opacity: 1; transform: none; clip-path: inset(0 0 0 0); }
+/* the light: a soft amber pool behind the cat that blooms in, drifting with it from the left */
+.launch-mark { position: relative; display: grid; justify-items: center; gap: 26px; transition: transform .9s var(--ease); }
+.launch-glow { position: absolute; left: 50%; top: 42px; width: 340px; height: 230px; margin: -115px 0 0 -170px; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(closest-side, rgba(247, 178, 82, .92), rgba(240, 158, 52, .62) 38%, rgba(236, 150, 44, .2) 70%, rgba(236, 150, 44, 0));
+  opacity: 0; transform: translateX(-40px) scale(.3); transition: opacity 1s var(--ease), transform 1.4s var(--ease); }
+/* the cat: black against the light, turning in from a slight angle and settling flat */
+.launch-cat { position: relative; width: 168px; height: auto; color: #050403; opacity: 0; transform: perspective(420px) translateX(-22px) rotateY(-32deg) scale(.92); transform-origin: 60% 50%;
+  transition: opacity .55s var(--ease) .12s, transform 1.35s var(--ease) .05s; }
+/* the P: light through the rosette, traced stem first */
+.launch-p { stroke-dasharray: 480; stroke-dashoffset: 480; transition: stroke-dashoffset .75s cubic-bezier(.6, 0, .2, 1) .8s; filter: drop-shadow(0 0 24px rgba(255, 190, 100, .9)); }
+.launch-word { position: relative; display: flex; gap: .34em; font: 500 15px/1 'Jost', var(--sans); letter-spacing: 0; color: var(--ink); }
+.launch-word span { opacity: 0; transform: translateY(6px); transition: opacity .6s var(--ease), transform .6s var(--ease); transition-delay: calc(1s + var(--i) * 45ms); }
+.launch.in .launch-glow { opacity: 1; transform: none; }
+.launch.in .launch-cat { opacity: 1; transform: none; }
+.launch.in .launch-p { stroke-dashoffset: 0; }
 .launch.in .launch-word span { opacity: 1; transform: none; }
+.launch.out .launch-glow { opacity: 0; transform: scale(1.7); transition: opacity .46s var(--ease), transform .46s var(--ease); }
+.launch.out .launch-mark { transform: scale(1.04); transition-duration: .46s; }
 .launch.still * { transition: none !important; }
 .welcome { position: absolute; inset: 0; display: flex; flex-direction: column; padding: calc(var(--st) + 168px) 32px calc(var(--sb) + 20px); opacity: 0; pointer-events: none; transition: opacity .6s var(--ease) .15s; }
 .launch.welcoming .launch-mark { transform: translateY(calc(-50dvh + var(--st) + 92px)) scale(.78); }
@@ -248,14 +260,26 @@ html.native-cam .cam.cam-off .viewfinder { background: #0b0b0b; }
 @keyframes focusIn { from { transform: scale(1.45); opacity: 0; } 60% { opacity: 1; } }
 #lock-badge { background: var(--amber); color: var(--amber-ink); font-size: 12px; letter-spacing: .02em; padding: 0 10px; }
 
-/* level: two fixed ends and a middle that follows the horizon; they join and turn amber when the phone is level */
-.level { position: absolute; left: 50%; top: 50%; width: 180px; height: 2px; margin: -1px 0 0 -90px; z-index: 2; pointer-events: none; transition: opacity .25s; }
-.level i { position: absolute; top: 0; height: 1.5px; border-radius: 1px; background: rgba(255, 255, 255, .85); box-shadow: 0 0 2px rgba(0, 0, 0, .35); transition: background-color .15s; }
-.level .l { left: 0; width: 40px; } .level .r { right: 0; width: 40px; }
-.level .m { left: 52px; width: 76px; transform: rotate(var(--roll, 0deg)); }
-.level.flat i { background: var(--amber); }
-.level.flat .l { width: 52px; } .level.flat .r { width: 52px; }
-.level.away { opacity: 0; }
+/* level (like the iPhone camera): held up, two fixed ends and a middle that follows the horizon; they join and
+   turn amber when straight. Pointed down, a floating crosshair settles onto a fixed one. */
+.level { position: absolute; left: 50%; top: 50%; width: 0; height: 0; z-index: 2; pointer-events: none; transform: rotate(var(--base, 0deg)); transition: opacity .2s, transform .3s var(--ease); }
+.level i { position: absolute; display: block; background: rgba(255, 255, 255, .9); box-shadow: 0 0 2px rgba(0, 0, 0, .45); transition: background-color .12s, opacity .2s, width .18s var(--ease), left .18s var(--ease), right .18s var(--ease); }
+.level .l, .level .r, .level .m { top: -.75px; height: 1.5px; border-radius: 1px; }
+.level .l { left: -96px; width: 34px; } .level .r { left: 62px; width: 34px; }   /* gaps either side of the middle */
+.level .m { left: -42px; width: 84px; transform: rotate(var(--roll, 0deg)); }
+.level.flat .l { width: 54px; } .level.flat .r { left: 42px; width: 54px; }
+.level.flat .l, .level.flat .r, .level.flat .m { background: var(--amber); }
+.level .c, .level .f { left: -12px; top: -12px; width: 24px; height: 24px; background: none; box-shadow: none; opacity: 0; }
+.level .c::before, .level .c::after, .level .f::before, .level .f::after { content: ''; position: absolute; background: rgba(255, 255, 255, .9); box-shadow: 0 0 2px rgba(0, 0, 0, .45); transition: background-color .12s; }
+.level .c::before, .level .f::before { left: 0; right: 0; top: 11.25px; height: 1.5px; }
+.level .c::after, .level .f::after { top: 0; bottom: 0; left: 11.25px; width: 1.5px; }
+.level .f { transform: translate(var(--dx, 0px), var(--dy, 0px)); }
+.level .f::before, .level .f::after { background: var(--amber); }
+.level[data-mode="down"] .l, .level[data-mode="down"] .r, .level[data-mode="down"] .m { opacity: 0; }
+.level[data-mode="down"] .c, .level[data-mode="down"] .f { opacity: 1; }
+.level[data-mode="down"].flat .c::before, .level[data-mode="down"].flat .c::after { background: var(--amber); }
+.level[data-mode="away"], .level:not([data-mode]) { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .level, .level i { transition: none; } }
 
 /* developing pill: a shot is being developed in the background; the camera is free */
 .badge.dev { background: var(--glass); color: var(--ink); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); gap: 7px; padding: 0 11px 0 9px; animation: devIn .35s var(--ease); }

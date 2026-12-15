@@ -1,3 +1,4 @@
+import CoreMotion
 import Foundation
 import Photos
 import UIKit
@@ -33,6 +34,8 @@ enum PardusError: LocalizedError {
 ///   capture     → `{flash, save, aspect, mirror}` a still from the running camera → `{url, saved, w, h}`
 ///   night       → `{frames, aspect}` handheld low-light burst, merged → `{url, w, h, frames}`
 ///   pick        → `{limit}` the system photo picker → `{items: [{url, name, w, h}]}`
+///   saveVideo   → `{data: base64, ext: mp4|mov}` added to the photo library
+///   motion.start / motion.stop → gravity for the level, as `motion` events `{x, y, z}` (in g, device axes) at 30 Hz
 ///   haptic      → `{style}`: light, medium, rigid, select or success
 ///   save        → `{data: base64 JPEG}` added to the photo library
 ///   moon / stars → opens the native sky screens; resolves `{url}` if the user chose to develop the result
@@ -43,6 +46,7 @@ final class Bridge: NSObject, ObservableObject, WKScriptMessageHandlerWithReply,
     @Published var sky: SkyMode?
     private var skyReply: ((Any?, String?) -> Void)?
     let camera = CameraEngine()
+    private let motion = CMMotionManager()
 
     override init() {
         super.init()
@@ -78,7 +82,8 @@ final class Bridge: NSObject, ObservableObject, WKScriptMessageHandlerWithReply,
         switch cmd {
         case "info":
             let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
-            replyHandler(["native": true, "version": v, "camera": 2], nil)
+            let b = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
+            replyHandler(["native": true, "version": v, "build": b, "camera": 2], nil)
         case "cam.start":
             let facing: CameraEngine.Facing = (body["facing"] as? String) == "front" ? .front : .back
             Task {
@@ -155,6 +160,27 @@ final class Bridge: NSObject, ObservableObject, WKScriptMessageHandlerWithReply,
                 do { try await PhotoLibrary.save(photo: data); replyHandler(["saved": true], nil) }
                 catch { replyHandler(nil, error.localizedDescription) }
             }
+        case "saveVideo":
+            guard let b64 = body["data"] as? String, let data = Data(base64Encoded: b64) else {
+                return replyHandler(nil, PardusError.badMessage.localizedDescription)
+            }
+            let ext = (body["ext"] as? String) == "mov" ? "mov" : "mp4"
+            Task { @MainActor in
+                do { try await PhotoLibrary.save(video: data, ext: ext); replyHandler(["saved": true], nil) }
+                catch { replyHandler(nil, error.localizedDescription) }
+            }
+        case "motion.start":
+            if motion.isDeviceMotionAvailable, !motion.isDeviceMotionActive {
+                motion.deviceMotionUpdateInterval = 1.0 / 30
+                motion.startDeviceMotionUpdates(to: .main) { [weak self] m, _ in
+                    guard let g = m?.gravity else { return }
+                    self?.emit(["type": "motion", "x": g.x, "y": g.y, "z": g.z])
+                }
+            }
+            replyHandler(["ok": motion.isDeviceMotionAvailable], nil)
+        case "motion.stop":
+            motion.stopDeviceMotionUpdates()
+            replyHandler(["ok": true], nil)
         case "haptic":
             // "light" | "medium" | "rigid" | "select" | "success"
             let style = body["style"] as? String ?? "light"
@@ -228,6 +254,18 @@ enum PhotoLibrary {
             let req = PHAssetCreationRequest.forAsset()
             req.addResource(with: .photo, data: photo, options: nil)
             if let raw { req.addResource(with: .alternatePhoto, data: raw, options: nil) }
+        }
+    }
+
+    /// A video (MP4 or MOV from the page's MediaRecorder) goes through a temporary file, as Photos wants.
+    static func save(video: Data, ext: String) async throws {
+        let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+        guard status == .authorized || status == .limited else { throw PardusError.photosDenied }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension(ext)
+        try video.write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        try await PHPhotoLibrary.shared().performChanges {
+            PHAssetCreationRequest.forAsset().addResource(with: .video, fileURL: url, options: nil)
         }
     }
 }
