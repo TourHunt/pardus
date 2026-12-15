@@ -16,6 +16,19 @@ final class LocalServer {
     private var listener: NWListener?
     private let queue = DispatchQueue(label: "pardus.server")
 
+    // The newest camera frame for the film renderer (GET /native/frame.jpg), kept in memory only.
+    private let frameLock = NSLock()
+    private var latestFrame: Data?
+    private var frameSeq = 0
+
+    /// Replaces the frame served at /native/frame.jpg (nil: none until the next one). Any thread.
+    func setFrame(_ data: Data?) {
+        frameLock.lock()
+        latestFrame = data
+        if data != nil { frameSeq += 1 }
+        frameLock.unlock()
+    }
+
     /// Starts listening; `ready` runs on the main queue once the port accepts connections.
     func start(ready: @escaping () -> Void) {
         try? FileManager.default.createDirectory(at: captureDir, withIntermediateDirectories: true)
@@ -82,6 +95,15 @@ final class LocalServer {
         if path.hasSuffix("/") { path += "index.html" }
         guard !path.contains("..") else { return send(c, status: "403 Forbidden", type: "text/plain", body: Data()) }
 
+        if path == "/native/frame.jpg" {
+            frameLock.lock()
+            let frame = latestFrame, seq = frameSeq
+            frameLock.unlock()
+            guard let frame else { return send(c, status: "204 No Content", type: "image/jpeg", body: Data(), cache: "no-store") }
+            return send(c, status: "200 OK", type: "image/jpeg", body: parts[0] == "HEAD" ? Data() : frame,
+                        cache: "no-store", extra: "X-Frame-Seq: \(seq)\r\n")
+        }
+
         let prefix = "/native/capture/"
         let file = path.hasPrefix(prefix)
             ? captureDir.appendingPathComponent(String(path.dropFirst(prefix.count)))
@@ -92,8 +114,8 @@ final class LocalServer {
         send(c, status: "200 OK", type: Self.mime(file.pathExtension), body: parts[0] == "HEAD" ? Data() : body)
     }
 
-    private func send(_ c: NWConnection, status: String, type: String, body: Data) {
-        let header = "HTTP/1.1 \(status)\r\nContent-Type: \(type)\r\nContent-Length: \(body.count)\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n"
+    private func send(_ c: NWConnection, status: String, type: String, body: Data, cache: String = "no-cache", extra: String = "") {
+        let header = "HTTP/1.1 \(status)\r\nContent-Type: \(type)\r\nContent-Length: \(body.count)\r\nCache-Control: \(cache)\r\n\(extra)Connection: close\r\n\r\n"
         var out = Data(header.utf8)
         out.append(body)
         c.send(content: out, completion: .contentProcessed { _ in c.cancel() })

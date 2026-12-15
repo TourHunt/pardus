@@ -1,11 +1,13 @@
 import SwiftUI
 import WebKit
 
-/// The camera UI and film engine: the same web app as the Safari version, served from the phone itself.
+/// The camera UI and film engine: the same web app as the Safari version, served from the phone itself, drawn
+/// over the native camera preview. Layers, back to front: black → live preview (placed by the page, `cam.layout`)
+/// → the transparent web view. Wherever the page paints nothing, the preview shows through.
 struct WebContainer: UIViewRepresentable {
     let bridge: Bridge
 
-    func makeUIView(context: Context) -> PardusWebView {
+    func makeUIView(context: Context) -> CameraHostView {
         let cfg = WKWebViewConfiguration()
         cfg.allowsInlineMediaPlayback = true
         cfg.mediaTypesRequiringUserActionForPlayback = []
@@ -13,8 +15,9 @@ struct WebContainer: UIViewRepresentable {
 
         let wv = PardusWebView(frame: .zero, configuration: cfg)
         wv.isOpaque = false
-        wv.backgroundColor = UIColor(red: 11 / 255, green: 10 / 255, blue: 9 / 255, alpha: 1)
-        wv.scrollView.backgroundColor = wv.backgroundColor
+        wv.backgroundColor = .clear
+        wv.scrollView.backgroundColor = .clear
+        wv.underPageBackgroundColor = .clear
         wv.scrollView.contentInsetAdjustmentBehavior = .never   // the page lays itself out round the insets
         wv.scrollView.isScrollEnabled = false
         wv.scrollView.bounces = false
@@ -22,11 +25,32 @@ struct WebContainer: UIViewRepresentable {
         wv.uiDelegate = bridge
         wv.navigationDelegate = bridge
         bridge.webView = wv
+
+        let host = CameraHostView(webView: wv)
+        bridge.camera.attach(host.preview)
         wv.load(URLRequest(url: LocalServer.shared.baseURL))
-        return wv
+        return host
     }
 
-    func updateUIView(_ uiView: PardusWebView, context: Context) {}
+    func updateUIView(_ uiView: CameraHostView, context: Context) {}
+}
+
+/// Black, then the camera preview, then the full-screen web view. The page's CSS pixels are this view's points.
+final class CameraHostView: UIView {
+    let preview = CameraPreviewView(frame: .zero)
+    let webView: PardusWebView
+
+    init(webView: PardusWebView) {
+        self.webView = webView
+        super.init(frame: .zero)
+        backgroundColor = .black
+        addSubview(preview)
+        webView.frame = bounds
+        webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        addSubview(webView)
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
 }
 
 /// Inside SwiftUI's `ignoresSafeArea()` the web view reports zero safe-area insets, so CSS `env(safe-area-inset-*)`
