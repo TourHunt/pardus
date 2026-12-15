@@ -2,7 +2,7 @@
 import { build, STOCKS, FORMATS } from './engine/model.js';
 import { FilmRenderer } from './engine/gl.js';
 import { playIntro } from './brand/intro.js';
-import { makeCoat, drawCoat, drawLatent } from './brand/ascii.js';
+import { makeCoat, drawCoat, drawLatent, band } from './brand/coat.js';
 
 const $ = id => document.getElementById(id);
 // inside the Pardus iPhone app the page talks to native camera code through this handler; in Safari it is absent
@@ -199,12 +199,13 @@ $('chip-hq').addEventListener('click', () => {
     : 'Full quality off: photos come instantly from the live preview, at lower resolution.', 5000);
 });
 
-const dial = $('dial'), dialCanvas = dial.querySelector('canvas'), coat = makeCoat(360, 9, 3);
+const dial = $('dial'), dialCanvas = dial.querySelector('canvas'), coat = makeCoat(192, 9, 3);
 const PX_PER_STOP = 64;
 function drawDial() {
   const w = dial.clientWidth, h = dial.clientHeight; if (!w) return;
   const off = state.ev * PX_PER_STOP;
-  drawCoat(dialCanvas, coat, { offset: off, cell: 6, ghost: 0.07, light: (x) => Math.exp(-(((x - w / 2) / 70) ** 2)) * 0.95 });
+  // the coat slides with the dial; light falls on the fur under the index mark
+  drawCoat(dialCanvas, coat, { offset: off, ghost: 0.06, light: g => band(g, 0, 0, w, 0, 0.5, 0.1, 0.7) });
   const g = dialCanvas.getContext('2d');
   // the coat lives in the tick band; numbers sit on clean ground above it
   g.save(); g.globalCompositeOperation = 'destination-out';
@@ -415,7 +416,7 @@ async function develop(bmp, p) {
   viewerFor(screen ? 'darkroom' : 'camera');
   paused = true; dev.classList.add('on'); $('dev-status').textContent = 'Developing…';
   img.style.opacity = '0'; img.removeAttribute('src'); grain.style.opacity = '1';
-  // the latent image: the shot as characters while the film is processed
+  // the latent image: the shot forming in the tray under amber safelight while the film is processed
   const box = dev.querySelector('.frame'), fr0 = exR.frame(p, 1000, true);
   exR.srcW = bmp.width; exR.srcH = bmp.height;
   const fr = exR.frame(p, 1000, true), bw = box.clientWidth, bh = box.clientHeight;
@@ -423,8 +424,8 @@ async function develop(bmp, p) {
   const cropC = new OffscreenCanvas(240, Math.round(240 * fr.H / fr.W));
   cropC.getContext('2d').drawImage(bmp, fr.crop[0] * bmp.width, fr.crop[1] * bmp.height, fr.crop[2] * bmp.width, fr.crop[3] * bmp.height, 0, 0, cropC.width, cropC.height);
   grain.style.width = w + 'px'; grain.style.height = h + 'px';
-  let seed = 1, latent = true;
-  (async () => { while (latent) { drawLatent(grain, cropC, { cell: 6, w, h, seed: seed++ }); await sleep(90); } })();
+  let latent = true; const lt0 = performance.now();
+  (async () => { while (latent) { drawLatent(grain, cropC, { k: 1 - Math.exp(-(performance.now() - lt0) / 1400), w, h }); await sleep(70); } })();
   void fr0;
   await frameWait(); await sleep(60);
   let blob;
@@ -593,12 +594,12 @@ $('dr-export').addEventListener('click', async () => {
   if (!dr.src) return;
   await develop(dr.src, rebuild());
 });
-(function darkroomEmpty() { // idle ascii coat with a slow sweep of light
-  const c = $('dr-ascii'), coatE = makeCoat(260, 3, 2); let t0 = performance.now();
+(function darkroomEmpty() { // idle coat with a slow sweep of light across the fur
+  const c = $('dr-coat'), coatE = makeCoat(150, 3, 2); let t0 = performance.now();
   const tick = now => {
     if ($('screen-darkroom').classList.contains('on') && !$('dr-empty').hidden) {
       const t = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.5 : ((now - t0) / 4200) % 1.4 - 0.2;   // still light when motion is reduced
-      drawCoat(c, coatE, { cell: 6, ghost: 0.08, light: (x, y) => Math.exp(-((((x + y) / (c.clientWidth + c.clientHeight) - t) / 0.12) ** 2)) });
+      drawCoat(c, coatE, { ghost: 0.1, light: (g, w, h) => band(g, 0, 0, w, h, t, 0.14, 0.95) });
       // soft oval edge so the coat fades out instead of stopping at a box
       const g = c.getContext('2d'), w = c.clientWidth, h = c.clientHeight;
       g.save(); g.globalCompositeOperation = 'destination-in'; g.translate(w / 2, h / 2); g.scale(1, h / w);

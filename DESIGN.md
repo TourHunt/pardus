@@ -196,9 +196,9 @@ components:
 
 **Creative North Star: "The Latent Coat"**
 
-A black panther's rosettes are always there, hidden in the dark coat, and only show where light rakes across it. Film works the same way: the image is in the emulsion before anyone develops it. Pardus is built on that one idea. The ground is the coat, a warm near-black that never goes cold or blue. The ghost rosettes are drawn in ASCII characters at very low contrast, and they surface only where light passes over them: the sweep in the intro, the thumb on the exposure dial, the slow light across the empty Darkroom. The one colour is the panther's eye. Amber is the lens in the mark, the current selection and the primary action, and nothing else is tinted.
+A black panther's rosettes are always there, hidden in the dark coat, and only show where light rakes across it. Film works the same way: the image is in the emulsion before anyone develops it. Pardus is built on that one idea. The ground is the coat, a warm near-black that never goes cold or blue. The ghost rosettes are black shapes on black fur, invisible until light passes over them: the raking sweep in the intro, the light under the exposure dial's index, the slow light across the empty Darkroom. The one colour is the panther's eye. Amber is the iris in the mark, the current selection and the primary action, and nothing else is tinted.
 
-Everything that is not an identity moment is plain native iOS: SF type, sheets with grab handles, segmented controls, edge-swipe back, 44pt targets. The ASCII medium is kept for the intro, the wordmark, the latent image while a photo develops, the dial and empty states. It never appears on a working control. The viewfinder is the loudest thing on screen, and the chrome around it stays quiet and dark so the film's colour is judged against neutral warmth.
+Everything that is not an identity moment is plain native iOS: SF type, sheets with grab handles, segmented controls, edge-swipe back, 44pt targets. The lit coat is kept for the intro, the dial and empty states, and the amber safelight for the photo while it develops. Neither appears on a working control. (The earlier ASCII-character medium was dropped at the owner's request on 2026-12-15.) The viewfinder is the loudest thing on screen, and the chrome around it stays quiet and dark so the film's colour is judged against neutral warmth.
 
 Rejected outright: the skeuomorphic retro camera (leatherette, chrome dials, fake film-can art), a filter grid of identical sample photos, generic "vintage" styling, and anything corny or vibe-coded.
 
@@ -206,7 +206,7 @@ Rejected outright: the skeuomorphic retro camera (leatherette, chrome dials, fak
 - Warm near-black coat surfaces in four steps; no pure greys, no blue-blacks.
 - One tint, panther-eye amber, for the lens, the current selection and primary actions only.
 - SF system UI for everything readable, mono for numbers, Bricolage Grotesque 800 only for the wordmark.
-- ASCII ghost rosettes, revealed by light, for identity moments only.
+- Ghost rosettes, black on black, revealed by light, for identity moments only.
 - Native iOS shapes and gestures; camera chrome fixed like the system Camera app, reading surfaces follow Dynamic Type.
 - Plain words first, the real term after in grey.
 
@@ -238,12 +238,12 @@ A panther's coat and its eye: four warm near-blacks, a warm off-white ink at thr
 
 **UI font:** SF via the system stack (-apple-system, BlinkMacSystemFont, "SF Pro Text", then Segoe UI and system-ui as desktop fallbacks). It is what iOS users read all day, which keeps the camera feeling native.
 **Numeric font:** ui-monospace / SF Mono with tabular figures, for every number a user compares: EV, multipliers, ISO and the gate readout, spec values on the Night sky screen, dial scale numbers.
-**Wordmark font:** Bricolage Grotesque at 800, self-hosted (`app/fonts/bricolage-grotesque-latin.woff2`, preloaded, `font-display: swap`). It is used only to rasterise "Pardus" into ASCII in the intro. It never sets UI text.
+**Wordmark font:** Bricolage Grotesque at 800, self-hosted (`app/fonts/bricolage-grotesque-latin.woff2`, preloaded, `font-display: swap`). It is used only to set "Pardus" on the intro canvas. It never sets UI text.
 
 **Dynamic Type.** `html` takes `font: -apple-system-body` (17px fallback), so 1rem follows the iPhone's text-size setting. Reading surfaces (sheets, full screens, the viewer, toasts) are sized in rem and grow with it. Camera chrome (top bar, chips, hint line, mode words, dock, gate readout) is fixed px, like the system Camera app, so the viewfinder never gets squeezed. The rem values below are 17px-based: 0.7647rem is 13pt and 1.2941rem is 22pt.
 
 ### Hierarchy
-- **Wordmark** (Bricolage Grotesque 800, rasterised to ASCII): "Pardus" in the intro only.
+- **Wordmark** (Bricolage Grotesque 800, up to 60px, tracking settling from 0.15em to -0.01em): "Pardus" in the intro only.
 - **Headline** (700, 1.6471rem, 1.15, -0.01em): the Night sky screen's "Moon and stars".
 - **Title** (700, 1.2941rem, 1.2, -0.01em): sheet titles ("Film", "Settings"). Empty-state headings use the same size at 600 with balanced wrapping.
 - **Nav title** (600, 1rem, 1): centred title in a pushed screen's bar.
@@ -336,24 +336,24 @@ A ruler you scrub. It is 54px tall and fades out at both ends (mask 12% / 88%), 
 Pure black, 14px radius, Hair ring, the film's exact aspect. A mono readout sits along the bottom edge over the readout scrim. When the camera is off or blocked, a centred message takes its place (20px/600 title, 15px Ink 2 text at 30ch, primary button).
 
 ### Developing overlay (signature)
-Coat 0 at 96% over everything. While the stock renders, the shot is shown as an ASCII latent image (6px cells, luminance mapped to `.:-=+*#%@`, re-seeded every 90ms). It then develops into the photo over 1100ms (brightness 0.15 and contrast 1.4 rising to normal, out curve) while the grain fades over 900ms. The status line reads "Developing…" and then "Stock · Format". Actions: `Keep shooting` / `Done` and `Save or share`. The first save shows a one-time toast explaining "Save Image".
+Coat 0 at 96% over everything. While the stock renders, the shot is a latent image under amber safelight (`drawLatent` in `app/brand/coat.js`): desaturated, multiplied by amber, dimmed and grained, redrawn every 70ms with detail rising as development proceeds. It then develops into the photo over 1100ms (brightness 0.15 and contrast 1.4 rising to normal, out curve) while the grain fades over 900ms. The status line reads "Developing…" and then "Stock · Format". Actions: `Keep shooting` / `Done` and `Save or share`. The first save shows a one-time toast explaining "Save Image".
 
 ### Empty states
-An idle ASCII coat (220×150) with a slow diagonal light sweep (4.2s) and a soft oval fade, a 22pt balanced heading, one or two plain sentences (30ch) and a primary button.
+An idle coat (220×150, black rosettes cut from warm fur sheen) with a slow diagonal light sweep (4.2s) and a soft oval fade, a 22pt balanced heading, one or two plain sentences (30ch) and a primary button.
 
 ### Toasts and hints
 - **Toast:** Coat 3, 14px radius, 0.8235rem, Toast-float shadow, 58px below the safe top. It drops in on the spring and leaves after about 2.4s.
 - **Hint line:** under the gate, 13px Ink 2, `aria-live`. It appears only while a control is being adjusted, explains the effect in plain words ("Brightness +1.0 stop: the film gets 2× the light.") and clears after about 3.8s.
 
 ### Intro and mark (signature)
-- **Intro:** drawn entirely in characters on Coat 0. Emulsion grain appears, a raking light reveals the rosettes, the amber eye opens into the lens, the tile's outline draws, the wordmark develops out of grain, the tagline "see it on film." types in, and a `( o p e n )` capsule appears with an amber bit circling its edge. Opening irises a hexagonal aperture past the screen edges into the live viewfinder. The first run plays the full film (about 5.6s to the button; a tap skips ahead). Later runs play the short eye-and-iris cut and open automatically.
-- **Mark:** generated by `app/brand/mark.js` (`markSVG`). The coat tile is a radial gradient around #0E0C0B. Crescent rosette segments come from a seeded generator, drawn twice: dark at 62%, and lit tan through a diagonal sweep mask. The amber iris lens has a catch-light, plus an amber viewfinder dot. The same `rosettes()` generator feeds the intro and the in-app ASCII coat (`app/brand/ascii.js`).
+- **Intro** (`app/brand/intro.js`, canvas): live film grain over Coat 0; a raking band of fur sheen crosses the screen corner to corner and shows the black rosettes (0.4–3.0s), then settles into a soft pool round the eye. The eye's amber comes up as the light reaches it and the pupil narrows from wide to a slit while the blades turn (1.7–2.9s). The wordmark settles in (2.7s), "see it on film." follows (3.4s), and an `Open camera` capsule (50px, hairline border) appears at 3.9s with an amber point travelling its edge. Opening dilates the pupil round, then past the screen edges into the live viewfinder. First run plays the full film (a tap skips to its end); later launches show only the eye on the coat for about 0.7s while the camera starts, then open by themselves.
+- **Mark** (`app/brand/mark.js`): a panther's eye built as a camera aperture. An amber iris of seven aperture blades (spiral seams, each blade shaded from its leading seam) round a vertical slit pupil, a limbal ring, a catch-light, set in a black lens barrel with a hairline rim. On the icon tile, black rosettes lie on the coat under a diagonal band of fur sheen. `eye()` is the single geometry: `markSVG` writes it as SVG for the icons and `paintEye` paints it on canvas for the intro, so every rendering is the same drawing. `rosettes()` feeds the icon, the intro and the in-app coats (`app/brand/coat.js`, seamless tiles).
 - **Icon provenance:** every icon file is drawn procedurally by `markSVG`, with no generated, traced or stock imagery. `tools/make-icons.mjs` writes `app/icons/pardus.svg` (tiled) and `pardus-glyph.svg` (no tile) directly. It then renders the PNGs in headless Microsoft Edge via playwright-core with a transparent background: `apple-touch-icon.png` (180), `icon-192.png`, `icon-512.png` (all square, corner 0), and `preview-512.png` (corner 0.225). Regenerate by running that script; don't hand-edit the PNGs.
 
 ### Motion
 - **Spring** (`cubic-bezier(.32,.72,0,1)`): sheets, screens and the gate lift (450ms), the detent height change (400ms), the toast drop (350ms) and the flip button's turn (300ms).
 - **Out** (`cubic-bezier(.23,1,.32,1)`): press feedback (120 to 150ms scales), the scrim (300ms), the dial fade (200ms), the developing overlay (250ms), the shutter flash and the develop reveal.
-- **Reduce Motion:** sheets and screens move in 0.01s and the flash is instant. The first-run intro shows its finished frame as a still and waits for a tap, then fades out over 0.2s. Later launches skip the intro entirely. The capsule's orbiting bit stays still. The develop animation is replaced by an instant swap.
+- **Reduce Motion:** sheets and screens move in 0.01s and the flash is instant. The first-run intro shows its finished frame as a still and waits for a tap, then fades out over 0.2s. Later launches skip the intro entirely. The capsule's travelling point stays still and the intro's grain is not drawn. The develop animation is replaced by an instant swap.
 
 ## Do's and Don'ts
 
@@ -374,7 +374,8 @@ An idle ASCII coat (220×150) with a slow diagonal light sweep (4.2s) and a soft
 - **Don't** introduce a second hue, a gradient accent or coloured category tags; amber is the only tint.
 - **Don't** use pure #000 or cool greys for UI surfaces; black is only for film pixels inside the gate and thumbnails.
 - **Don't** set any UI text in Bricolage Grotesque; it exists only for the wordmark.
-- **Don't** put ASCII art on working controls or behind reading text; it belongs to identity moments (intro, latent image, dial, empty states).
+- **Don't** put the coat or rosettes on working controls or behind reading text; they belong to identity moments (intro, dial, empty states).
+- **Don't** bring back ASCII-character art; the owner dropped it.
 - **Don't** put lab jargon (Kelvin, process names, D-max) in the camera overlay.
 - **Don't** use skeuomorphic camera styling: leatherette, chrome dials, film-can art, sprocket borders.
 - **Don't** let a chip cycle values silently; open the explained setting instead.

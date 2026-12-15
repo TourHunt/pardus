@@ -24,6 +24,10 @@ await page.goto('http://127.0.0.1:8775/');
 await page.waitForTimeout(3500);
 await page.click('#shutter');                     // hq defaults on in the app → native capture
 await page.waitForTimeout(4000);
+if (!(await page.$eval('#develop', el => el.classList.contains('on')))) {
+  console.log('develop overlay did not open', JSON.stringify(await page.evaluate(() => window.__calls)));
+  console.log(logs.join('\n')); await browser.close(); process.exit(1);
+}
 const status = await page.textContent('#dev-status');
 const saveLabel = await page.textContent('#dev-save');
 await page.click('#dev-save'); await page.waitForTimeout(800);

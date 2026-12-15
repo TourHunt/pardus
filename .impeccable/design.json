@@ -188,7 +188,7 @@
     "typographyMeta": {
       "wordmark": {
         "displayName": "Wordmark",
-        "purpose": "\"Pardus\" in the intro only, rasterised into ASCII; never UI text. Self-hosted app/fonts/bricolage-grotesque-latin.woff2."
+        "purpose": "\"Pardus\" on the intro canvas only; never UI text. Self-hosted app/fonts/bricolage-grotesque-latin.woff2."
       },
       "headline": {
         "displayName": "Headline",
@@ -294,8 +294,8 @@
       },
       {
         "name": "latent-reseed",
-        "value": "90ms",
-        "purpose": "ASCII latent image flicker while developing."
+        "value": "70ms",
+        "purpose": "Redraw of the safelit latent image (grain and rising detail) while developing."
       },
       {
         "name": "reduced-motion",
@@ -425,12 +425,12 @@
   ],
   "narrative": {
     "northStar": "The Latent Coat",
-    "overview": "A black panther's rosettes are always there, hidden in the dark coat, and only show where light rakes across it. Film works the same way: the image is in the emulsion before anyone develops it. Pardus is built on that one idea. The ground is the coat, a warm near-black that never goes cold or blue. The ghost rosettes are drawn in ASCII characters at very low contrast, and they surface only where light passes over them: the sweep in the intro, the thumb on the exposure dial, the slow light across the empty Darkroom. The one colour is the panther's eye. Amber is the lens in the mark, the current selection and the primary action, and nothing else is tinted.\n\nEverything that is not an identity moment is plain native iOS: SF type, sheets with grab handles, segmented controls, edge-swipe back, 44pt targets. The ASCII medium is kept for the intro, the wordmark, the latent image while a photo develops, the dial and empty states. It never appears on a working control. The viewfinder is the loudest thing on screen, and the chrome around it stays quiet and dark so the film's colour is judged against neutral warmth.\n\nRejected outright: the skeuomorphic retro camera (leatherette, chrome dials, fake film-can art), a filter grid of identical sample photos, generic \"vintage\" styling, and anything corny or vibe-coded.",
+    "overview": "A black panther's rosettes are always there, hidden in the dark coat, and only show where light rakes across it. Film works the same way: the image is in the emulsion before anyone develops it. Pardus is built on that one idea. The ground is the coat, a warm near-black that never goes cold or blue. The ghost rosettes are black shapes on black fur, invisible until light passes over them: the raking sweep in the intro, the light under the exposure dial's index, the slow light across the empty Darkroom. The one colour is the panther's eye. Amber is the lens in the mark, the current selection and the primary action, and nothing else is tinted.\n\nEverything that is not an identity moment is plain native iOS: SF type, sheets with grab handles, segmented controls, edge-swipe back, 44pt targets. The lit coat is kept for the intro, the dial and empty states, and the amber safelight for the photo while it develops. Neither appears on a working control. The viewfinder is the loudest thing on screen, and the chrome around it stays quiet and dark so the film's colour is judged against neutral warmth.\n\nRejected outright: the skeuomorphic retro camera (leatherette, chrome dials, fake film-can art), a filter grid of identical sample photos, generic \"vintage\" styling, and anything corny or vibe-coded.",
     "keyCharacteristics": [
       "Warm near-black coat surfaces in four steps; no pure greys, no blue-blacks.",
       "One tint, panther-eye amber, for the lens, the current selection and primary actions only.",
       "SF system UI for everything readable, mono for numbers, Bricolage Grotesque 800 only for the wordmark.",
-      "ASCII ghost rosettes, revealed by light, for identity moments only.",
+      "Ghost rosettes, black on black, revealed by light, for identity moments only.",
       "Native iOS shapes and gestures; camera chrome fixed like the system Camera app, reading surfaces follow Dynamic Type.",
       "Plain words first, the real term after in grey."
     ],
@@ -478,7 +478,8 @@
       "**Don't** introduce a second hue, a gradient accent or coloured category tags; amber is the only tint.",
       "**Don't** use pure #000 or cool greys for UI surfaces; black is only for film pixels inside the gate and thumbnails.",
       "**Don't** set any UI text in Bricolage Grotesque; it exists only for the wordmark.",
-      "**Don't** put ASCII art on working controls or behind reading text; it belongs to identity moments (intro, latent image, dial, empty states).",
+      "**Don't** put the coat or rosettes on working controls or behind reading text; they belong to identity moments (intro, dial, empty states).",
+      "**Don't** bring back ASCII-character art; the owner dropped it.",
       "**Don't** put lab jargon (Kelvin, process names, D-max) in the camera overlay.",
       "**Don't** use skeuomorphic camera styling: leatherette, chrome dials, film-can art, sprocket borders.",
       "**Don't** let a chip cycle values silently; open the explained setting instead.",
