@@ -151,7 +151,13 @@ final class LocalServer {
         let header = "HTTP/1.1 \(status)\r\nContent-Type: \(type)\r\nContent-Length: \(body.count)\r\nCache-Control: \(cache)\r\n\(extra)Connection: close\r\n\r\n"
         var out = Data(header.utf8)
         out.append(body)
-        c.send(content: out, completion: .contentProcessed { _ in c.cancel() })
+        // Mark the response as the final message and let the browser close first: cancelling the moment the data
+        // was handed to the stack could cut a large photo short, which WebKit reports as "Load failed".
+        c.send(content: out, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { [weak self] error in
+            if error != nil { c.cancel(); return }
+            c.receive(minimumIncompleteLength: 1, maximumLength: 1) { _, _, _, _ in c.cancel() }
+            self?.queue.asyncAfter(deadline: .now() + 30) { c.cancel() }   // cancelling twice is harmless
+        })
     }
 
     private static func mime(_ ext: String) -> String {

@@ -96,15 +96,21 @@ class NativeCamera {
 
 // A file the app published on its loopback server. If that server was torn down while the app was in the
 // background, fetch fails ("Load failed"); retry once, then read the bytes through the bridge instead.
+// Photos come across the bridge itself (one at a time, as base64): no dependence on the loopback server, which
+// iOS may have torn down. Only if the bridge can't (an older app build) is the file fetched over HTTP.
 export async function loadPublished(url) {
-  for (let i = 0; i < 2; i++) {
-    try { const r = await fetch(url, { cache: 'no-store' }); if (r.ok) return await r.blob(); } catch {}
-    await sleep(250);
+  try {
+    const { data } = await nativeCall({ cmd: 'read', url });
+    const bin = atob(data), a = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
+    return new Blob([a], { type: 'image/jpeg' });
+  } catch (e) {
+    for (let i = 0; i < 2; i++) {
+      try { const r = await fetch(url, { cache: 'no-store' }); if (r.ok) return await r.blob(); } catch {}
+      await sleep(250);
+    }
+    throw new Error('The photo couldn’t be read from the camera. Try again.');
   }
-  const { data } = await nativeCall({ cmd: 'read', url });
-  const bin = atob(data), a = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
-  return new Blob([a], { type: 'image/jpeg' });
 }
 
 // ------------------------------------------------------------------------------------------------ web

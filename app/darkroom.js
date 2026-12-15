@@ -161,8 +161,7 @@ export class Darkroom {
       const imgs = top.map(x => `<img alt="" src="${blobURL('cover' + x.id, x.thumb || x.original)}">`).join('');
       cards.push(`<button class="project" data-project="${p.id}"><div class="cover n${Math.min(3, n) || 0} ${n ? '' : 'empty'}">${n ? imgs : ic('i-photos')}</div><b>${esc(p.name)}</b><span>${count(n, 'photo')}${p.look?.film ? ' · ' + esc(stockOf(p.look.film.stock).name) : ''}</span></button>`);
     }
-    return `<button class="studio-card" data-a="studio"><span class="sw">${ic('i-layers')}</span><span class="grow"><b>Studio</b><span>Carousel posts in 1:1, 4:5, 3:4 and 9:16</span></span>${ic('i-chev-right', 'i chev')}</button>
-      <div class="projects"><button class="project new" data-a="new-project"><div class="cover empty">${ic('i-plus')}</div><b>New Project</b><span>Photos that share one look</span></button>${cards.join('')}</div>
+    return `<div class="projects"><button class="project new" data-a="new-project"><div class="cover empty">${ic('i-plus')}</div><b>New Project</b><span>Photos that share one look</span></button>${cards.join('')}</div>
       ${all.length ? '' : '<p class="footnote" style="padding:22px 4px 0">A project holds a set of photos that share one look. Edit the look once and every photo follows; each photo can still be edited on its own.</p>'}`;
   }
   libraryBody(list) {
@@ -724,18 +723,22 @@ class Editor {
     };
     let d = null, lastTap = 0;
     track.addEventListener('pointerdown', e => {
+      // Like an iOS slider: only the knob (a finger-sized area round it) can be dragged. A touch anywhere else on
+      // the row belongs to the panel's scroll, so starting a scroll with your finger on a slider never moves it.
+      const kr = knob.getBoundingClientRect();
+      if (Math.abs(e.clientX - (kr.left + kr.width / 2)) > 24) return;
       const now = performance.now();
       if (now - lastTap < 300) { apply(def, false); this.afterSlider(k); lastTap = 0; return; }
       lastTap = now;
-      // nothing moves until the finger has clearly gone sideways; a vertical swipe is left to scroll the panel
+      // even on the knob nothing moves until the finger has clearly gone sideways
       d = { x: e.clientX, y: e.clientY, v: this.get(k), w: track.clientWidth, go: false, id: e.pointerId };
     });
     track.addEventListener('pointermove', e => {
       if (!d) return;
       if (!d.go) {
         const dx = e.clientX - d.x, dy = e.clientY - d.y;
-        if (Math.abs(dy) > 7 && Math.abs(dy) > Math.abs(dx)) { d = null; return; }
-        if (Math.abs(dx) < 6) return;
+        if (Math.abs(dy) > 6 && Math.abs(dy) * 1.2 > Math.abs(dx)) { d = null; return; }
+        if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
         d.go = true; d.x = e.clientX; el.classList.add('dragging'); try { track.setPointerCapture(d.id); } catch {}
       }
       apply(d.v + (e.clientX - d.x) / d.w * (max - min), true);

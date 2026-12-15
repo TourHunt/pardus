@@ -594,3 +594,17 @@ button.cell:active { background: var(--s4); }
   .sky-card { -webkit-mask-box-image: url(icons/squircle.svg) 32 / 24px stretch; }
   .look-card canvas, .look-card .sw, .strip canvas, .strip .none, .hist, .film canvas { -webkit-mask-box-image: url(icons/squircle.svg) 32 / 12px stretch; }
 }
+
+/* Darkroom tab bar: Library | Studio. It steps away while something takes the whole screen (selection toolbar,
+   an editor, the photo chooser, a Studio post) and comes back after. */
+.tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: grid; grid-template-columns: 1fr 1fr; padding: 6px calc(var(--sr) + 24px) calc(var(--sb) + 2px) calc(var(--sl) + 24px); background: rgba(18, 18, 19, .86); -webkit-backdrop-filter: blur(24px) saturate(1.5); backdrop-filter: blur(24px) saturate(1.5); border-top: .5px solid var(--line); transform: translateY(110%); transition: transform .38s var(--sheet); }
+.tabbar.on { transform: none; }
+.tabbar button { display: grid; justify-items: center; gap: 2px; padding: 4px 0; font-size: 10px; font-weight: 600; letter-spacing: .01em; color: var(--ink3); transition: color .2s; }
+.tabbar button .i { width: 26px; height: 26px; }
+.tabbar button[aria-selected="true"] { color: var(--amber); }
+.tabbar button:active { opacity: .6; }
+body:has(#screen-darkroom.selecting) .tabbar, body:has(.editor.on) .tabbar, body:has(.chooser.on) .tabbar, body:has(.st-ed.on) .tabbar, body:has(.viewer.on) .tabbar { transform: translateY(110%); }
+/* room for the bar under the last row of each tab */
+body.tabs .screen .scroll { padding-bottom: calc(var(--sb) + 84px); }
+/* switching tabs swaps in place, as tabs do, instead of sliding a new screen across */
+.screen.tab-swap { transition: none; box-shadow: none; }

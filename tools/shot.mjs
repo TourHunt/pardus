@@ -4,8 +4,9 @@
 // steps: first | launch@<ms> | cam | film | photo | filmsheet | yourview | settings | ev | flash | nightmode | shoot | viewer
 //        | edit | tool:<film|light|color|effects|detail|crop> | curve | cancel | done | darkroom | import | newproject
 //        | allphotos | project | look | sky | back | wait | snap:<name>
-import { chromium } from 'playwright-core';
+import { chromium, webkit } from 'playwright-core';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -15,8 +16,13 @@ const [prefix = 'phone', ...steps] = process.argv.slice(2);
 const feed = path.join(HERE, 'samples', 'feed.mjpeg');
 const args = ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'];
 if (fs.existsSync(feed)) args.push(`--use-file-for-fake-video-capture=${feed}`);
-const browser = await chromium.launch({ executablePath: 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', headless: true, args });
-const ctx = await browser.newContext({ viewport: { width: 393, height: 852 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true, permissions: ['camera'] });
+// PARDUS_BROWSER=webkit runs the same steps in WebKit (Safari's engine, as in the iPhone app); default is Edge
+const WK = process.env.PARDUS_BROWSER === 'webkit';
+// WebKit gets a real (non-private) profile: private WebKit sessions can't keep Blobs in IndexedDB, the app can
+const wkDir = WK ? fs.mkdtempSync(path.join(os.tmpdir(), 'pardus-wk-')) : null;
+const browser = WK ? null : await chromium.launch({ executablePath: 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', headless: true, args });
+const ctxOpts = { viewport: { width: 393, height: 852 }, deviceScaleFactor: 3, isMobile: !WK, hasTouch: true, ...(WK ? {} : { permissions: ['camera'] }) };
+const ctx = WK ? await webkit.launchPersistentContext(wkDir, { headless: true, ...ctxOpts }) : await browser.newContext(ctxOpts);
 const page = await ctx.newPage();
 const logs = [];
 page.on('console', m => logs.push(`[${m.type()}] ${m.text()}`));
@@ -99,4 +105,4 @@ for (const s of steps) {
 }
 flush();
 console.log(logs.filter(l => /error|Error|fail/i.test(l)).slice(0, 20).join('\n') || 'no errors');
-await browser.close();
+await (browser || ctx).close();

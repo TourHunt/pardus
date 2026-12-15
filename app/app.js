@@ -8,7 +8,8 @@ import { photos, blobURL } from './store.js';
 import { launch } from './brand/intro.js';
 import { drawLatent } from './brand/latent.js';
 import { renderRecord, needsRender } from './pipeline.js';
-import { Darkroom } from './darkroom.js';
+import { Darkroom, choosePhotos } from './darkroom.js';
+import { Studio } from './studio.js';
 import { createCamera, ASPECTS, loadPublished } from './camera.js';
 import { $, native, nativeCall, sleep, frame, haptic, toast, actionSheet, saveToPhotos, share, fileName, when, sheetGestures, edgeSwipe, esc } from './ui.js';
 
@@ -449,11 +450,32 @@ document.querySelectorAll('.mode').forEach(b => b.addEventListener('click', () =
 let screen = null;
 const darkroom = new Darkroom({ el: $('screen-darkroom'), onBack: () => closeScreens(), onLibraryChange: () => refreshThumb(), onStudio: ids => openStudio(ids) });
 let studio = null;
+// Library | Studio: two tabs of the Darkroom. The tab bar swaps them in place; Back from either goes to the camera.
+const tabbar = $('tabbar');
+function setTab(t) { tabbar.querySelectorAll('[data-tab-to]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tabTo === t))); }
+function showTabs(on) { tabbar.classList.toggle('on', on); document.body.classList.toggle('tabs', on); }
+function swapIn(el, on) {
+  el.classList.add('tab-swap'); el.classList.toggle('on', on);
+  requestAnimationFrame(() => requestAnimationFrame(() => el.classList.remove('tab-swap')));
+}
+tabbar.querySelectorAll('[data-tab-to]').forEach(b => b.addEventListener('click', () => {
+  if (b.getAttribute('aria-selected') === 'true') return;
+  haptic('select');
+  if (b.dataset.tabTo === 'studio') openStudio(null);
+  else { swapIn($('screen-studio'), false); setTab('library'); darkroom.open(); }
+}));
 async function openStudio(ids) {
-  try {
-    if (!studio) { const { Studio } = await import('./studio.js'); studio = new Studio({ el: $('screen-studio'), backLabel: 'Darkroom', onBack: () => { $('screen-studio').classList.remove('on'); darkroom.open(); } }); }
-  } catch { toast('Studio isn’t available in this version.'); return; }
-  const el = $('screen-studio'); requestAnimationFrame(() => el.classList.add('on'));
+  if (!studio) {
+    studio = new Studio({ el: $('screen-studio'), backLabel: 'Camera', onBack: () => closeScreens() });
+    // As in Scrl, a new post starts with the photos: pick them (from Pardus or the iPhone), then arrange them.
+    const blank = studio.newPost.bind(studio);
+    studio.newPost = async (ids = []) => {
+      if (!ids.length) { const picked = await choosePhotos({ title: 'New Post', action: 'Next' }); if (picked == null) return; ids = picked; }
+      return blank(ids);
+    };
+  }
+  if (screen !== $('screen-darkroom')) openScreen('darkroom');
+  swapIn($('screen-studio'), true); setTab('studio'); showTabs(true);
   if (ids?.length) studio.newPost(ids); else studio.open();
 }
 function openScreen(name) {
@@ -463,11 +485,12 @@ function openScreen(name) {
   screen = el; requestAnimationFrame(() => el.classList.add('on'));
   paused = true; placePreview();
   setTimeout(() => { if (screen) stopCamera(); }, 450);
-  if (name === 'darkroom') darkroom.open();
+  if (name === 'darkroom') { darkroom.open(); setTab('library'); }
+  showTabs(name === 'darkroom');
 }
 function closeScreens() {
   if (!screen) return;
-  screen.classList.remove('on'); $('screen-studio').classList.remove('on'); screen = null; paused = false; setModeUI(state.mode);
+  screen.classList.remove('on'); $('screen-studio').classList.remove('on'); showTabs(false); screen = null; paused = false; setModeUI(state.mode);
   if (!camera?.live && !document.hidden) startCamera(); else placePreview();
 }
 document.querySelectorAll('[data-back]').forEach(b => b.addEventListener('click', closeScreens));

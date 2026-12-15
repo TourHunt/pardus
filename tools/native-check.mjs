@@ -17,12 +17,18 @@ await page.addInitScript(() => {
   window.webkit = { messageHandlers: { pardus: { postMessage: async msg => {
     const { cmd, data, ...rest } = msg;
     window.__calls.push(cmd + (data ? `(${data.length} b64)` : Object.keys(rest).length ? JSON.stringify(rest) : ''));
-    if (cmd === 'capture') { setTimeout(() => dispatchEvent(new CustomEvent('pardus-camera', { detail: { type: 'shutter' } })), 60); return { url: '/samples/sample.jpg', saved: !!msg.save, w: 480, h: 640 }; }
+    if (cmd === 'capture') { setTimeout(() => dispatchEvent(new CustomEvent('pardus-camera', { detail: { type: 'shutter' } })), 60); return { url: '/native/capture/shot.jpg', saved: !!msg.save, w: 480, h: 640 }; }
     if (cmd === 'cam.start') return { facing: msg.facing, zooms: [0.5, 1, 2], minZoom: 0.5, maxZoom: 10, flash: true, z: 1 };
     if (cmd === 'cam.zoom') return { z: msg.z };
-    if (cmd === 'pick') return { items: [{ url: '/samples/sample.jpg', name: 'Picked', w: 480, h: 640 }] };
+    if (cmd === 'pick') return { items: [{ url: '/native/capture/picked.jpg', name: 'Picked', w: 480, h: 640 }] };
+    if (cmd === 'read') {
+      if (!String(msg.url).startsWith('/native/capture/')) throw new Error('bad read ' + msg.url);
+      const buf = new Uint8Array(await (await fetch('/samples/sample.jpg')).arrayBuffer()); let b = '';
+      for (let i = 0; i < buf.length; i += 0x8000) b += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+      return { data: btoa(b) };
+    }
     if (cmd === 'save') return { saved: true };
-    if (cmd === 'moon') return { url: '/samples/sample.jpg' };
+    if (cmd === 'moon') return { url: '/native/capture/moon.jpg' };
     if (cmd === 'info') return { native: true, version: '1.0', camera: 2 };
     return { ok: true };
   } } } };

@@ -176,6 +176,11 @@
 
 <!-- ============================================================ studio ============================================================ -->
 <section class="screen" id="screen-studio" aria-label="Studio"></section>
+<!-- Library and Studio are two tabs of one place, like Lightroom's: the bar sits over whichever is showing -->
+<nav class="tabbar" id="tabbar" role="tablist" aria-label="Darkroom">
+  <button role="tab" data-tab-to="library" aria-selected="true"><svg class="i"><use href="#i-photos"/></svg><span>Library</span></button>
+  <button role="tab" data-tab-to="studio" aria-selected="false"><svg class="i"><use href="#i-studio"/></svg><span>Studio</span></button>
+</nav>
 
 <!-- ============================================================ night sky ============================================================ -->
 <section class="screen" id="screen-sky" aria-labelledby="sky-title">
