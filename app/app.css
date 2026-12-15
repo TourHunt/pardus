@@ -130,8 +130,8 @@ input[type="range"]::-moz-range-thumb { width: 26px; height: 26px; border: 0; bo
 
 /* the film's identity, small: what it is and what it is for */
 .film-info { position: absolute; left: 10px; bottom: 10px; z-index: 3; padding: 6px 10px 7px; border-radius: 10px; background: var(--glass); -webkit-backdrop-filter: blur(16px) saturate(1.4); backdrop-filter: blur(16px) saturate(1.4); display: grid; gap: 1px; pointer-events: none; transition: opacity .25s; max-width: 60%; }
-.film-info b { font-size: 11px; font-weight: 600; letter-spacing: .01em; color: var(--ink); white-space: nowrap; }
-.film-info span { font-size: 11px; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.film-info b { font-size: 12px; font-weight: 600; letter-spacing: .01em; color: var(--ink); white-space: nowrap; }
+.film-info span { font-size: 12px; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cam[data-mode="photo"] .film-info { opacity: 0; }
 .vf-bottom { position: absolute; left: 0; right: 0; bottom: 10px; display: flex; flex-direction: column; align-items: center; gap: 10px; z-index: 3; pointer-events: none; }
 .cam[data-mode="film"] .vf-bottom { bottom: 58px; }
