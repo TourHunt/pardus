@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#090807">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Pardus">
+<title>Pardus</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/pardus.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preload" href="fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-night" viewBox="0 0 24 24"><path d="M19.5 14.6A8 8 0 0 1 9.4 4.5a8 8 0 1 0 10.1 10.1Z"/><path d="M17 3.5v3M15.5 5h3M20.5 8.5v2M19.5 9.5h2"/></symbol>
+  <symbol id="i-adjust" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></symbol>
+  <symbol id="i-flip" viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 0 1 13-5.1L19.5 9"/><path d="M19.5 4.5V9H15"/><path d="M19.5 12a7.5 7.5 0 0 1-13 5.1L4.5 15"/><path d="M4.5 19.5V15H9"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 3v12M7.5 7.5 12 3l4.5 4.5"/><path d="M5 12v6.5A2.5 2.5 0 0 0 7.5 21h9a2.5 2.5 0 0 0 2.5-2.5V12"/></symbol>
+  <symbol id="i-photos" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="m3.5 16 4.5-4.5 4 4 2.5-2.5 6 6"/><circle cx="15.5" cy="9.5" r="1.5"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.6"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></symbol>
+  <symbol id="i-bulb" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3Z"/></symbol>
+  <symbol id="i-frame" viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12" rx="2"/><path d="M1.5 9v6M22.5 9v6"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.6l1.5-2h4.8l1.5 2h1.6A2.5 2.5 0 0 1 20 8.5v9A2.5 2.5 0 0 1 17.5 20h-11A2.5 2.5 0 0 1 4 17.5Z"/><circle cx="12" cy="12.5" r="3.6"/></symbol>
+</svg>
+
+<main class="cam" id="cam">
+  <header class="top">
+    <button class="icon-btn" id="btn-night" aria-label="Night sky mode"><svg class="i"><use href="#i-night"/></svg></button>
+    <button class="stock-pill" id="btn-stock" aria-haspopup="dialog" aria-label="Choose film">
+      <i class="dot" aria-hidden="true"></i><b id="pill-stock">Kodachrome 40</b><span id="pill-format">Super 8</span><svg class="i"><use href="#i-down"/></svg>
+    </button>
+    <button class="icon-btn" id="btn-adjust" aria-haspopup="dialog" aria-label="Film settings"><svg class="i"><use href="#i-adjust"/></svg></button>
+  </header>
+
+  <div class="stage">
+    <div class="gate" id="gate">
+      <canvas id="vf" aria-label="Viewfinder"></canvas>
+      <div class="flash" id="flash"></div>
+      <div class="zooms" id="zooms" role="group" aria-label="Zoom" hidden></div>
+      <div class="gate-meta" aria-hidden="true"><span id="meta-l">S8 · ISO 40</span><span id="meta-r">3400K</span></div>
+      <div class="gate-msg" id="gate-msg" hidden>
+        <h2 id="gate-title">Camera is off</h2>
+        <p id="gate-text">Pardus needs the camera to show a live preview.</p>
+        <button class="wide-btn primary" id="btn-start">Turn on camera</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="hint" id="hint" aria-live="polite"></div>
+
+  <div class="controls">
+    <div class="dial" id="dial" aria-label="Brightness" role="slider" aria-valuemin="-3" aria-valuemax="3" aria-valuenow="0" tabindex="0"><canvas></canvas></div>
+    <div class="chips">
+      <button class="chip" id="chip-ev" aria-expanded="false"><svg class="i"><use href="#i-sun"/></svg><span class="num" id="chip-ev-v">±0</span></button>
+      <button class="chip" id="chip-light"><svg class="i"><use href="#i-bulb"/></svg><span id="chip-light-v">Auto light</span></button>
+      <button class="chip" id="chip-hq" aria-pressed="false"><svg class="i"><use href="#i-camera"/></svg><span>Full quality</span></button>
+    </div>
+    <nav class="modes" aria-label="Pardus">
+      <button class="mode" data-mode="darkroom">Darkroom</button>
+      <button class="mode" data-mode="film" aria-current="page">Film</button>
+      <button class="mode" data-mode="night">Night sky</button>
+    </nav>
+  </div>
+
+  <div class="dock">
+    <button class="roll" id="btn-roll" aria-label="Your developed photos"><svg class="i"><use href="#i-photos"/></svg></button>
+    <button class="shutter" id="shutter" aria-label="Take photo"></button>
+    <button class="flip" id="btn-flip" aria-label="Switch camera"><svg class="i"><use href="#i-flip"/></svg></button>
+  </div>
+</main>
+
+<div class="scrim" id="scrim"></div>
+
+<section class="sheet detent" id="sheet-stock" role="dialog" aria-modal="true" aria-labelledby="stock-title">
+  <button class="grab" aria-label="Show more films"></button>
+  <header><h2 id="stock-title">Film</h2><button class="done" data-close>Done</button></header>
+  <div class="body" id="stock-list"></div>
+</section>
+
+<section class="sheet" id="sheet-adjust" role="dialog" aria-modal="true" aria-labelledby="adjust-title">
+  <div class="grab"></div>
+  <header><h2 id="adjust-title">Settings</h2><button class="done" data-close>Done</button></header>
+  <div class="body" id="adjust-body"></div>
+</section>
+
+<section class="screen" id="screen-darkroom" aria-labelledby="dr-title">
+  <div class="bar"><button class="back left" data-back><svg class="i"><use href="#i-back"/></svg>Camera</button><h1 id="dr-title">Darkroom</h1><button class="text-btn right" id="dr-pick" hidden>Choose</button></div>
+  <div class="photo" id="dr-photo">
+    <div class="empty" id="dr-empty">
+      <canvas id="dr-ascii" aria-hidden="true"></canvas>
+      <h2>Develop a photo you already have</h2>
+      <p>Pick any photo and see it on every film. Nothing leaves your phone.</p>
+      <button class="wide-btn primary" id="dr-pick2">Choose a photo</button>
+    </div>
+    <canvas id="dr-canvas" hidden></canvas>
+    <canvas class="orig" id="dr-orig" role="img" aria-label="Original photo"></canvas>
+  </div>
+  <div id="dr-tools" hidden>
+    <div class="strip" id="dr-strip" aria-label="Films"></div>
+    <div class="tools">
+      <button class="wide-btn" id="dr-compare">Hold to compare</button>
+      <button class="wide-btn primary" id="dr-export"><svg class="i"><use href="#i-share"/></svg>Save</button>
+    </div>
+  </div>
+</section>
+
+<section class="screen" id="screen-roll" aria-labelledby="roll-title">
+  <div class="bar"><button class="back left" data-back><svg class="i"><use href="#i-back"/></svg>Camera</button><h1 id="roll-title">Your roll</h1><span></span></div>
+  <div class="grid" id="roll-grid"></div>
+  <div></div>
+</section>
+
+<section class="screen" id="screen-night" aria-labelledby="night-title">
+  <div class="bar"><button class="back left" data-back><svg class="i"><use href="#i-back"/></svg>Camera</button><h1 id="night-title">Night sky</h1><span></span></div>
+  <div class="night" id="night-body"></div>
+  <div></div>
+</section>
+
+<div class="develop" id="develop" role="dialog" aria-modal="true" aria-label="Developed photo">
+  <div class="frame"><img id="dev-img" alt="Developed photo" hidden><canvas class="grain" id="dev-grain" aria-hidden="true"></canvas></div>
+  <div>
+    <div class="status" id="dev-status" aria-live="polite">Developing…</div>
+    <div class="acts"><button class="wide-btn" id="dev-close">Keep shooting</button><button class="wide-btn" id="dev-del" hidden>Delete</button><button class="wide-btn primary" id="dev-save"><svg class="i"><use href="#i-share"/></svg>Save or share</button></div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+<input type="file" id="file-pick" accept="image/*" hidden>
+<input type="file" id="file-snap" accept="image/*" capture="environment" hidden>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

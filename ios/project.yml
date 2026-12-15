@@ -1,0 +1,42 @@
+# XcodeGen spec for the Pardus iPhone app. CI generates Pardus.xcodeproj from this (no Mac needed locally).
+# The web app in ../app is copied to ios/web by CI and bundled as a folder resource.
+name: Pardus
+options:
+  bundleIdPrefix: io.github.pardus
+  deploymentTarget:
+    iOS: "16.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    TARGETED_DEVICE_FAMILY: "1"
+    SWIFT_STRICT_CONCURRENCY: minimal
+targets:
+  Pardus:
+    type: application
+    platform: iOS
+    sources:
+      - path: Pardus
+      - path: web
+        type: folder
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.pardus.camera
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    info:
+      path: Pardus/Info.plist
+      properties:
+        CFBundleDisplayName: Pardus
+        UILaunchScreen:
+          UIColorName: ""
+        UIStatusBarStyle: UIStatusBarStyleLightContent
+        UIViewControllerBasedStatusBarAppearance: false
+        UIRequiresFullScreen: true
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        NSCameraUsageDescription: Pardus uses the camera to show your scene on film and to take photos.
+        NSPhotoLibraryAddUsageDescription: Pardus saves your developed photos to your library.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true

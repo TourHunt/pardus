@@ -1,0 +1,69 @@
+# Builds the Pardus iPhone app on GitHub's free macOS runners (free for public repositories) and publishes an
+# unsigned .ipa as a GitHub Release. SideStore (or AltStore/Sideloadly) signs it on the phone with a free Apple ID.
+name: iOS build
+
+on:
+  push:
+    branches: [main]
+    paths: ['app/**', 'ios/**', '.github/workflows/ios.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Bundle the web app (film engine + UI)
+        run: |
+          rm -rf ios/web
+          cp -R app ios/web
+
+      - name: Generate Xcode project
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Build (unsigned)
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild -project Pardus.xcodeproj -scheme Pardus -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            build | tee xcodebuild.log | grep -E "error:|warning: unused|BUILD (SUCCEEDED|FAILED)" || true
+          test -d build/Build/Products/Release-iphoneos/Pardus.app
+
+      - name: Package .ipa
+        working-directory: ios
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/Pardus.app Payload/
+          zip -qry Pardus.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Pardus-ipa
+          path: ios/Pardus.ipa
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: xcodebuild-log
+          path: ios/xcodebuild.log
+
+      - name: Publish release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "build-${{ github.run_number }}" ios/Pardus.ipa \
+            --title "Pardus build ${{ github.run_number }}" \
+            --notes "Unsigned build of ${{ github.sha }}. Install with SideStore: open SideStore › My Apps › + and pick Pardus.ipa." \
+            --latest

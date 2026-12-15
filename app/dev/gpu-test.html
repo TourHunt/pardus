@@ -1,0 +1,47 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>engine test</title>
+<canvas id="gl"></canvas>
+<script type="module">
+import { build, pixel } from '../engine/model.js';
+import { FilmRenderer } from '../engine/gl.js';
+
+const r = new FilmRenderer(document.getElementById('gl'), { p3: false });
+const load = async url => createImageBitmap(await (await fetch(url)).blob());
+
+function renderTiled(P, outW, tile, opts = {}) {
+  let out = null, ctx = null;
+  const info = r.render(P, { outW, tile, seed: 7, ...opts, onTile: t => {
+    if (!out) { out = new OffscreenCanvas(t.W, t.H); ctx = out.getContext('2d'); }
+    const img = new ImageData(t.w, t.h);
+    for (let y = 0; y < t.h; y++) img.data.set(t.pixels.subarray((t.h - 1 - y) * t.w * 4, (t.h - y) * t.w * 4), y * t.w * 4);
+    ctx.putImageData(img, t.x, t.y);
+  } });
+  return { out, ctx, info };
+}
+
+window.greyCheck = async (stock, opts = {}) => {
+  const c = new OffscreenCanvas(64, 48); const x = c.getContext('2d');
+  x.fillStyle = 'rgb(118,118,118)'; x.fillRect(0, 0, 64, 48);
+  r.setSource(c.transferToImageBitmap());
+  const P = build({ stock, grain: 0, halation: 0, lens: 0, inputSpace: 'srgb', age: 0, ...opts });
+  P.edge = 0;
+  const { ctx } = renderTiled(P, 64, 64);
+  const d = ctx.getImageData(32, 20, 1, 1).data;
+  const ref = pixel(P, [0.18, 0.18, 0.18]).map(v => Math.round(255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * Math.max(v, 0) ** (1 / 2.4) - 0.055)));
+  return { gpu: [d[0], d[1], d[2]], ref };
+};
+
+window.renderSample = async (stock, url, outW, opts = {}, tile = 1024) => {
+  r.setSource(await load(url));
+  const t0 = performance.now();
+  const P = build({ stock, inputSpace: 'srgb', ...opts });
+  const t1 = performance.now();
+  const { out, info } = renderTiled(P, outW, tile, { crop: opts.crop ?? true });
+  const blob = await out.convertToBlob({ type: 'image/jpeg', quality: 0.92 });
+  const t2 = performance.now();
+  const b64 = await new Promise(res => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.readAsDataURL(blob); });
+  return { b64, buildMs: Math.round(t1 - t0), renderMs: Math.round(t2 - t1), info: { W: info.W, H: info.H, umPerPx: +info.umPerPx.toFixed(2), sigma: info.sigma.map(v => +v.toFixed(2)), grainSig: info.grainSig.map(v => +v.toFixed(3)), grainR: +info.grainR.toFixed(2) } };
+};
+window.ready = true;
+</script>

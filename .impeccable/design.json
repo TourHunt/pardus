@@ -1,0 +1,488 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-15T07:06:55.275Z",
+  "title": "Design System: Pardus",
+  "extensions": {
+    "colorMeta": {
+      "coat-0": {
+        "role": "neutral",
+        "displayName": "Night Coat",
+        "canonical": "#090807",
+        "tonalRamp": [
+          "#0c0b0a",
+          "#272522",
+          "#44413e",
+          "#64605d",
+          "#85827e",
+          "#a8a4a1",
+          "#cbc8c5",
+          "#f0eeec"
+        ]
+      },
+      "coat-1": {
+        "role": "neutral",
+        "displayName": "Sheet Coat",
+        "canonical": "#12100e",
+        "tonalRamp": [
+          "#0c0b0a",
+          "#272522",
+          "#44413e",
+          "#64605d",
+          "#85827e",
+          "#a8a4a1",
+          "#cbc8c5",
+          "#f0eeec"
+        ]
+      },
+      "coat-2": {
+        "role": "neutral",
+        "displayName": "Raised Coat",
+        "canonical": "#1b1815",
+        "tonalRamp": [
+          "#0c0b0a",
+          "#272522",
+          "#44413e",
+          "#64605d",
+          "#85827e",
+          "#a8a4a1",
+          "#cbc8c5",
+          "#f0eeec"
+        ]
+      },
+      "coat-3": {
+        "role": "neutral",
+        "displayName": "Pressed Coat",
+        "canonical": "#26221e",
+        "tonalRamp": [
+          "#0c0b0a",
+          "#272522",
+          "#44413e",
+          "#64605d",
+          "#85827e",
+          "#a8a4a1",
+          "#cbc8c5",
+          "#f0eeec"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#f4efe8",
+        "tonalRamp": [
+          "#0c0b09",
+          "#272521",
+          "#45413c",
+          "#65615b",
+          "#86827b",
+          "#a8a49f",
+          "#ccc9c4",
+          "#f0eeeb"
+        ]
+      },
+      "ink-2": {
+        "role": "neutral",
+        "displayName": "Ink 2",
+        "canonical": "rgba(244, 239, 232, .66)",
+        "tonalRamp": [
+          "#0c0b09",
+          "#272521",
+          "#45413c",
+          "#65615b",
+          "#86827b",
+          "#a8a49f",
+          "#ccc9c4",
+          "#f0eeeb"
+        ]
+      },
+      "ink-3": {
+        "role": "neutral",
+        "displayName": "Ink 3",
+        "canonical": "rgba(244, 239, 232, .56)",
+        "tonalRamp": [
+          "#0c0b09",
+          "#272521",
+          "#45413c",
+          "#65615b",
+          "#86827b",
+          "#a8a49f",
+          "#ccc9c4",
+          "#f0eeeb"
+        ]
+      },
+      "hair": {
+        "role": "neutral",
+        "displayName": "Hair",
+        "canonical": "rgba(255, 238, 214, .10)",
+        "tonalRamp": [
+          "#0c0b09",
+          "#272521",
+          "#45413c",
+          "#65615b",
+          "#86827b",
+          "#a8a49f",
+          "#ccc9c4",
+          "#f0eeeb"
+        ]
+      },
+      "hair-2": {
+        "role": "neutral",
+        "displayName": "Hair 2",
+        "canonical": "rgba(255, 238, 214, .18)",
+        "tonalRamp": [
+          "#0c0b09",
+          "#272521",
+          "#45413c",
+          "#65615b",
+          "#86827b",
+          "#a8a49f",
+          "#ccc9c4",
+          "#f0eeeb"
+        ]
+      },
+      "amber": {
+        "role": "primary",
+        "displayName": "Panther-Eye Amber",
+        "canonical": "#f2a23a",
+        "tonalRamp": [
+          "#1c0300",
+          "#431500",
+          "#6c2e00",
+          "#944c00",
+          "#b96e00",
+          "#da943d",
+          "#f6bd7d",
+          "#ffe7be"
+        ]
+      },
+      "amber-ink": {
+        "role": "primary",
+        "displayName": "Amber Ink",
+        "canonical": "#1a0f02",
+        "tonalRamp": [
+          "#1c0300",
+          "#431500",
+          "#6c2e00",
+          "#944c00",
+          "#b96e00",
+          "#da943d",
+          "#f6bd7d",
+          "#ffe7be"
+        ]
+      },
+      "amber-soft": {
+        "role": "primary",
+        "displayName": "Amber Glow",
+        "canonical": "rgba(242, 162, 58, .16)",
+        "tonalRamp": [
+          "#1c0300",
+          "#431500",
+          "#6c2e00",
+          "#944c00",
+          "#b96e00",
+          "#da943d",
+          "#f6bd7d",
+          "#ffe7be"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "wordmark": {
+        "displayName": "Wordmark",
+        "purpose": "\"Pardus\" in the intro only, rasterised into ASCII; never UI text. Self-hosted app/fonts/bricolage-grotesque-latin.woff2."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Night sky screen heading."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Sheet titles; empty-state headings at 600."
+      },
+      "nav-title": {
+        "displayName": "Nav title",
+        "purpose": "Centred title in a pushed screen bar."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Default text, Done and back actions. 1rem follows Dynamic Type (-apple-system-body)."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Settings row names, stock names."
+      },
+      "caption": {
+        "displayName": "Caption",
+        "purpose": "Explanations, blurbs, the grey real term after a plain label."
+      },
+      "group-title": {
+        "displayName": "Group title",
+        "purpose": "Uppercase stock family headers."
+      },
+      "mode-word": {
+        "displayName": "Mode word",
+        "purpose": "DARKROOM / FILM / NIGHT SKY; fixed px camera chrome."
+      },
+      "chip-label": {
+        "displayName": "Chip label",
+        "purpose": "Camera chips; fixed px camera chrome."
+      },
+      "hint": {
+        "displayName": "Hint",
+        "purpose": "Plain-language line under the gate while a control is adjusted."
+      },
+      "mono-value": {
+        "displayName": "Mono value",
+        "purpose": "Amber numeric setting readouts, tabular figures."
+      },
+      "gate-meta": {
+        "displayName": "Gate readout",
+        "purpose": "ISO and film type along the viewfinder bottom edge."
+      }
+    },
+    "shadows": [
+      {
+        "name": "sheet-lift",
+        "value": "0 -12px 40px rgba(0,0,0,.5)",
+        "purpose": "Sheets rising over the camera."
+      },
+      {
+        "name": "toast-float",
+        "value": "0 8px 24px rgba(0,0,0,.45)",
+        "purpose": "Toast below the top bar."
+      },
+      {
+        "name": "segment-selected",
+        "value": "0 1px 3px rgba(0,0,0,.4)",
+        "purpose": "Chosen segment in a segmented control."
+      },
+      {
+        "name": "range-thumb",
+        "value": "0 2px 6px rgba(0,0,0,.5)",
+        "purpose": "Slider knob."
+      },
+      {
+        "name": "gate-hairline",
+        "value": "0 0 0 1px rgba(255,238,214,.10)",
+        "purpose": "Viewfinder edge ring."
+      },
+      {
+        "name": "readout-text",
+        "value": "0 1px 1px rgba(0,0,0,.6)",
+        "purpose": "Text shadow on the gate readout."
+      }
+    ],
+    "motion": [
+      {
+        "name": "spring",
+        "value": "cubic-bezier(.32,.72,0,1)",
+        "purpose": "Anything that travels: sheets, screens, gate lift (450ms), detent height (400ms), toast (350ms), flip (300ms)."
+      },
+      {
+        "name": "out",
+        "value": "cubic-bezier(.23,1,.32,1)",
+        "purpose": "Press feedback (120-150ms scales), scrim (300ms), dial fade (200ms), develop overlay (250ms), shutter flash (320ms), develop reveal (1100ms)."
+      },
+      {
+        "name": "press-scale",
+        "value": "scale(.92) icon / .94 roll+flip / .96 chip / .97 pill / .985 wide button / .88 shutter disc",
+        "purpose": "Pressed feedback."
+      },
+      {
+        "name": "stock-thumb-refresh",
+        "value": "900ms",
+        "purpose": "Interval between live re-renders of visible stock thumbnails while the Film sheet is open."
+      },
+      {
+        "name": "latent-reseed",
+        "value": "90ms",
+        "purpose": "ASCII latent image flicker while developing."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "prefers-reduced-motion: reduce",
+        "purpose": "Sheets/screens .01s, flash instant, first-run intro still (tap to open, .2s fade), later launches skip intro, no develop animation, capsule bit still."
+      }
+    ],
+    "breakpoints": [],
+    "dynamicType": {
+      "root": "html { font: -apple-system-body } (17px fallback); 1rem tracks iPhone text size",
+      "remSurfaces": [
+        "sheets",
+        "full screens",
+        "developing viewer",
+        "toasts"
+      ],
+      "fixedPxSurfaces": [
+        "top bar",
+        "chips",
+        "hint line",
+        "mode words",
+        "dock",
+        "gate readout"
+      ]
+    },
+    "tapTargets": {
+      "minimum": "44pt",
+      "chipVisual": "36pt",
+      "chipHitArea": "::after inset -4px"
+    },
+    "iconProvenance": {
+      "generator": "app/brand/mark.js (markSVG, procedural)",
+      "script": "tools/make-icons.mjs",
+      "renderer": "headless Microsoft Edge via playwright-core, transparent background",
+      "outputs": [
+        "app/icons/pardus.svg",
+        "app/icons/pardus-glyph.svg",
+        "app/icons/apple-touch-icon.png (180, corner 0)",
+        "app/icons/icon-192.png (corner 0)",
+        "app/icons/icon-512.png (corner 0)",
+        "app/icons/preview-512.png (corner 0.225)"
+      ],
+      "imagery": "none generated, traced or stock"
+    }
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Amber wide button for the one action on a screen: Choose a photo, Save, Turn on camera.",
+      "html": "<button class=\"ds-wide ds-wide-primary\"><svg viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 3v12M7.5 7.5 12 3l4.5 4.5\"/><path d=\"M5 12v6.5A2.5 2.5 0 0 0 7.5 21h9a2.5 2.5 0 0 0 2.5-2.5V12\"/></svg>Save</button>",
+      "css": ".ds-wide { font-family:-apple-system,BlinkMacSystemFont,\"SF Pro Text\",\"Segoe UI\",system-ui,sans-serif; width: 100%; min-height: 50px; border: 0; border-radius: 14px; background: var(--coat-2, #1b1815); color: var(--ink, #f4efe8); font-size: 17px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; transition: transform .15s cubic-bezier(.23,1,.32,1); } .ds-wide-primary { background: var(--amber, #f2a23a); color: var(--amber-ink, #1a0f02); } .ds-wide:hover { filter: brightness(1.06); } .ds-wide:focus-visible { outline: 2px solid var(--amber, #f2a23a); outline-offset: 2px; } .ds-wide:active { transform: scale(.985); }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Coat wide button: Keep shooting, Hold to compare, Reset this film, Delete.",
+      "html": "<button class=\"ds-wide2\">Keep shooting</button>",
+      "css": ".ds-wide2 { font-family:-apple-system,BlinkMacSystemFont,\"SF Pro Text\",\"Segoe UI\",system-ui,sans-serif; width: 100%; min-height: 50px; border: 0; border-radius: 14px; background: var(--coat-2, #1b1815); color: var(--ink, #f4efe8); font-size: 17px; font-weight: 600; cursor: pointer; transition: transform .15s cubic-bezier(.23,1,.32,1), background-color .2s; } .ds-wide2:hover { background: var(--coat-3, #26221e); } .ds-wide2:focus-visible { outline: 2px solid var(--amber, #f2a23a); outline-offset: 2px; } .ds-wide2:active { transform: scale(.985); background: var(--coat-3, #26221e); }"
+    },
+    {
+      "name": "Shutter",
+      "kind": "custom",
+      "refersTo": "shutter",
+      "description": "The one white control: 78px ring, 62px disc; disc turns amber and shrinks while busy.",
+      "html": "<div style=\"display:flex;gap:24px;align-items:center;background:#090807;padding:16px\"><button class=\"ds-shutter\" aria-label=\"Take photo\"></button><button class=\"ds-shutter\" aria-busy=\"true\" aria-label=\"Taking photo\"></button></div>",
+      "css": ".ds-shutter { width: 78px; height: 78px; border-radius: 50%; border: 4px solid var(--ink, #f4efe8); background: none; padding: 0; display: grid; place-items: center; cursor: pointer; } .ds-shutter::before { content: \"\"; width: 62px; height: 62px; border-radius: 50%; background: var(--ink, #f4efe8); transition: transform .12s cubic-bezier(.23,1,.32,1), background-color .2s; } .ds-shutter:hover::before { transform: scale(.96); } .ds-shutter:focus-visible { outline: 2px solid var(--amber, #f2a23a); outline-offset: 2px; } .ds-shutter:active::before { transform: scale(.88); } .ds-shutter[aria-busy=\"true\"]::before { background: var(--amber, #f2a23a); transform: scale(.7); }"
+    },
+    {
+      "name": "Chip",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "36pt pill with a 44pt hit area; amber border, text and glow when open or on.",
+      "html": "<div style=\"display:flex;gap:8px;background:#090807;padding:16px\"><button class=\"ds-chip\" aria-expanded=\"true\"><svg viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\"><circle cx=\"12\" cy=\"12\" r=\"3.6\"/><path d=\"M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6\"/></svg><span class=\"ds-num\">+1.0</span></button><button class=\"ds-chip\">Auto light</button></div>",
+      "css": ".ds-chip { font-family:-apple-system,BlinkMacSystemFont,\"SF Pro Text\",\"Segoe UI\",system-ui,sans-serif; position: relative; min-height: 36px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border-radius: 18px; background: var(--coat-2, #1b1815); color: var(--ink, #f4efe8); font-size: 14px; font-weight: 500; border: 1px solid transparent; cursor: pointer; transition: background-color .2s, border-color .2s, color .2s, transform .15s cubic-bezier(.23,1,.32,1); } .ds-chip::after { content: \"\"; position: absolute; inset: -4px; } .ds-chip:hover { background: var(--coat-3, #26221e); } .ds-chip:focus-visible { outline: 2px solid var(--amber, #f2a23a); outline-offset: 2px; } .ds-chip:active { transform: scale(.96); } .ds-chip[aria-expanded=\"true\"], .ds-chip[aria-pressed=\"true\"] { border-color: var(--amber, #f2a23a); color: var(--amber, #f2a23a); background: var(--amber-soft, rgba(242,162,58,.16)); } .ds-num { font-family: ui-monospace,\"SF Mono\",Menlo,Consolas,monospace; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }"
+    },
+    {
+      "name": "Stock Pill",
+      "kind": "button",
+      "refersTo": "stock-pill",
+      "description": "Top-bar film picker: amber dot, stock name, grey format, chevron.",
+      "html": "<div style=\"background:#090807;padding:16px;display:flex;justify-content:center\"><button class=\"ds-pill\"><i class=\"ds-pill-dot\"></i><b>Kodachrome 40</b><span>Super 8</span><svg viewBox=\"0 0 24 24\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m6 9 6 6 6-6\"/></svg></button></div>",
+      "css": ".ds-pill { font-family:-apple-system,BlinkMacSystemFont,\"SF Pro Text\",\"Segoe UI\",system-ui,sans-serif; position: relative; display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 7px 14px 7px 12px; border-radius: 18px; background: var(--coat-2, #1b1815); border: 1px solid var(--hair, rgba(255,238,214,.10)); color: var(--ink, #f4efe8); cursor: pointer; transition: transform .15s cubic-bezier(.23,1,.32,1), background-color .2s; } .ds-pill::after { content: \"\"; position: absolute; inset: -4px; } .ds-pill b { font-weight: 600; font-size: 15px; } .ds-pill span { color: rgba(244,239,232,.66); font-size: 15px; } .ds-pill svg { color: rgba(244,239,232,.56); } .ds-pill-dot { width: 8px; height: 8px; border-radius: 4px; background: var(--amber, #f2a23a); } .ds-pill:hover { background: var(--coat-3, #26221e); } .ds-pill:focus-visible { outline: 2px solid var(--amber, #f2a23a); outline-offset: 2px; } .ds-pill:active { transform: scale(.97); background: var(--coat-3, #26221e); }"
+    },
+    {
+      "name": "Mode Row",
+      "kind": "nav",
+      "refersTo": "mode-word",
+      "description": "DARKROOM · FILM · NIGHT SKY; current mode in amber. Stage swipe moves along it.",
+      "html": "<nav class=\"ds-modes\" style=\"background:#090807;padding:8px\"><button class=\"ds-mode\">Darkroom</button><button class=\"ds-mode\" aria-current=\"page\">Film</button><button class=\"ds-mode\">Night sky</button></nav>",
+      "css": ".ds-modes { display: flex; justify-content: center; gap: 4px; } .ds-mode { font-family:-apple-system,BlinkMacSystemFont,\"SF Pro Text\",\"Segoe UI\",system-ui,sans-serif; min-height: 44px; padding: 0 14px; border: 0; background: none; font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: rgba(244,239,232,.56); border-radius: 18px; cursor: pointer; transition: color .2s; } .ds-mode:hover { color: var(--ink, #f4efe8); } .ds-mode:focus-visible { outline: 2px solid var(--amber, #f2a23a); outline-offset: 2px; } .ds-mode:active { color: var(--ink, #f4efe8); } .ds-mode[aria-current=\"page\"] { color: var(--amber, #f2a23a); }"
+    },
+    {
+      "name": "Segmented Control",
+      "kind": "input",
+      "refersTo": "segmented",
+      "description": "Coat-0 well with a raised Coat-3 selected option; used for format, light and push/pull.",
+      "html": "<div class=\"ds-seg\" role=\"group\" aria-label=\"format\"><button aria-pressed=\"true\">Super 8</button><button aria-pressed=\"false\">Regular 8</button><button aria-pressed=\"false\">16mm</button></div>",
+      "css": ".ds-seg { display: flex; padding: 2px; border-radius: 10px; background: var(--coat-0, #090807); gap: 2px; } .ds-seg button { font-family:-apple-system,BlinkMacSystemFont,\"SF Pro Text\",\"Segoe UI\",system-ui,sans-serif; flex: 1 0 auto; min-height: 40px; padding: 0 12px; border: 0; border-radius: 8px; background: none; font-size: 14px; font-weight: 500; color: rgba(244,239,232,.66); cursor: pointer; transition: background-color .2s, color .2s; } .ds-seg button:hover { color: var(--ink, #f4efe8); } .ds-seg button:focus-visible { outline: 2px solid var(--amber, #f2a23a); outline-offset: 2px; } .ds-seg button:active { background: var(--coat-2, #1b1815); } .ds-seg button[aria-pressed=\"true\"] { background: var(--coat-3, #26221e); color: var(--ink, #f4efe8); box-shadow: 0 1px 3px rgba(0,0,0,.4); }"
+    },
+    {
+      "name": "Settings Card",
+      "kind": "card",
+      "refersTo": "settings-card",
+      "description": "Plain label, grey real term, amber mono value, caption, then the control.",
+      "html": "<div class=\"ds-set\"><div class=\"ds-set-row\"><span class=\"ds-set-label\">Brightness<span class=\"ds-set-term\">exposure, EV</span></span><span class=\"ds-set-val\">±0</span></div><p>How much light reaches the film. Slide film loses bright areas quickly; negative film forgives a lot.</p><div class=\"ds-track\"><div class=\"ds-fill\"></div><button class=\"ds-thumb\" aria-label=\"Brightness\"></button></div></div>",
+      "css": ".ds-set { font-family:-apple-system,BlinkMacSystemFont,\"SF Pro Text\",\"Segoe UI\",system-ui,sans-serif; background: var(--coat-2, #1b1815); border-radius: 14px; padding: 14px 16px; color: var(--ink, #f4efe8); max-width: 360px; } .ds-set-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; } .ds-set-label { font-weight: 600; font-size: 16px; } .ds-set-term { font-size: 13px; color: rgba(244,239,232,.56); font-weight: 400; margin-left: 6px; } .ds-set-val { font-family: ui-monospace,\"SF Mono\",Menlo,Consolas,monospace; font-variant-numeric: tabular-nums; color: var(--amber, #f2a23a); font-size: 15px; } .ds-set p { margin: 6px 0 12px; font-size: 13px; line-height: 1.35; color: rgba(244,239,232,.66); } .ds-track { position: relative; height: 32px; } .ds-track::before { content: \"\"; position: absolute; left: 0; right: 0; top: 14px; height: 4px; border-radius: 2px; background: var(--coat-3, #26221e); } .ds-fill { position: absolute; left: 0; width: 50%; top: 14px; height: 4px; border-radius: 2px; background: var(--amber, #f2a23a); } .ds-thumb { position: absolute; left: calc(50% - 13px); top: 3px; width: 26px; height: 26px; border: 0; border-radius: 50%; background: var(--ink, #f4efe8); box-shadow: 0 2px 6px rgba(0,0,0,.5); cursor: grab; } .ds-thumb:hover { transform: scale(1.05); } .ds-thumb:focus-visible { outline: 2px solid var(--amber, #f2a23a); outline-offset: 2px; } .ds-thumb:active { transform: scale(1.1); cursor: grabbing; }"
+    },
+    {
+      "name": "Stock Row",
+      "kind": "card",
+      "refersTo": "stock-row",
+      "description": "Film list row: live thumbnail of your scene on that stock, name, best-for line, blurb, amber check.",
+      "html": "<div class=\"ds-stocks\"><button class=\"ds-stock\" role=\"radio\" aria-checked=\"true\"><span class=\"ds-stock-thumb\"></span><span class=\"ds-stock-text\"><span class=\"ds-stock-name\">Kodachrome 40</span><span class=\"ds-stock-meta\">Sunny days, rich reds</span><span class=\"ds-stock-blurb\">ISO 40 slide film. Dense, neutral blacks, saturated reds, warm skin.</span></span><svg class=\"ds-check\" viewBox=\"0 0 24 24\" width=\"22\" height=\"22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m5 12.5 4.5 4.5L19 7.5\"/></svg></button><button class=\"ds-stock\" role=\"radio\" aria-checked=\"false\"><span class=\"ds-stock-thumb\"></span><span class=\"ds-stock-text\"><span class=\"ds-stock-name\">Ektachrome 100D</span><span class=\"ds-stock-meta\">Daylight, clean modern colour</span><span class=\"ds-stock-blurb\">ISO 100 slide film. Clean greys, crisp colour.</span></span><svg class=\"ds-check\" viewBox=\"0 0 24 24\" width=\"22\" height=\"22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m5 12.5 4.5 4.5L19 7.5\"/></svg></button></div>",
+      "css": ".ds-stocks { display: grid; gap: 2px; border-radius: 14px; overflow: hidden; background: var(--hair, rgba(255,238,214,.10)); max-width: 380px; } .ds-stock { font-family:-apple-system,BlinkMacSystemFont,\"SF Pro Text\",\"Segoe UI\",system-ui,sans-serif; display: grid; grid-template-columns: 92px 1fr auto; gap: 14px; align-items: center; padding: 10px 14px 10px 10px; min-height: 84px; border: 0; background: var(--coat-2, #1b1815); color: var(--ink, #f4efe8); text-align: left; cursor: pointer; transition: background-color .15s; } .ds-stock-thumb { width: 92px; height: 64px; border-radius: 8px; background: linear-gradient(160deg, #24405a, #c98a3c 70%, #f1e3c8); } .ds-stock-text { display: grid; min-width: 0; } .ds-stock-name { font-weight: 600; font-size: 16px; } .ds-stock-meta { font-size: 13px; margin-top: 2px; } .ds-stock-blurb { font-size: 13px; color: rgba(244,239,232,.66); margin-top: 4px; line-height: 1.3; } .ds-check { color: var(--amber, #f2a23a); opacity: 0; } .ds-stock[aria-checked=\"true\"] .ds-check { opacity: 1; } .ds-stock:hover { background: #211d1a; } .ds-stock:focus-visible { outline: 2px solid var(--amber, #f2a23a); outline-offset: -2px; } .ds-stock:active { background: var(--coat-3, #26221e); }"
+    },
+    {
+      "name": "Toast",
+      "kind": "custom",
+      "refersTo": "toast",
+      "description": "Short status that drops in on the spring below the top bar.",
+      "html": "<div style=\"background:#090807;padding:24px;display:flex;justify-content:center\"><div class=\"ds-toast\" role=\"status\">Choose “Save Image” to put it in Photos.</div></div>",
+      "css": ".ds-toast { font-family:-apple-system,BlinkMacSystemFont,\"SF Pro Text\",\"Segoe UI\",system-ui,sans-serif; padding: 10px 16px; border-radius: 14px; background: var(--coat-3, #26221e); color: var(--ink, #f4efe8); font-size: 14px; box-shadow: 0 8px 24px rgba(0,0,0,.45); text-align: center; animation: ds-drop .35s cubic-bezier(.32,.72,0,1); } @keyframes ds-drop { from { opacity: 0; transform: translateY(-20px); } } .ds-toast:hover { background: var(--coat-3, #26221e); } .ds-toast:focus-visible { outline: 2px solid var(--amber, #f2a23a); } .ds-toast:active { opacity: .9; } @media (prefers-reduced-motion: reduce) { .ds-toast { animation: none; } }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Latent Coat",
+    "overview": "A black panther's rosettes are always there, hidden in the dark coat, and only show where light rakes across it. Film works the same way: the image is in the emulsion before anyone develops it. Pardus is built on that one idea. The ground is the coat, a warm near-black that never goes cold or blue. The ghost rosettes are drawn in ASCII characters at very low contrast, and they surface only where light passes over them: the sweep in the intro, the thumb on the exposure dial, the slow light across the empty Darkroom. The one colour is the panther's eye. Amber is the lens in the mark, the current selection and the primary action, and nothing else is tinted.\n\nEverything that is not an identity moment is plain native iOS: SF type, sheets with grab handles, segmented controls, edge-swipe back, 44pt targets. The ASCII medium is kept for the intro, the wordmark, the latent image while a photo develops, the dial and empty states. It never appears on a working control. The viewfinder is the loudest thing on screen, and the chrome around it stays quiet and dark so the film's colour is judged against neutral warmth.\n\nRejected outright: the skeuomorphic retro camera (leatherette, chrome dials, fake film-can art), a filter grid of identical sample photos, generic \"vintage\" styling, and anything corny or vibe-coded.",
+    "keyCharacteristics": [
+      "Warm near-black coat surfaces in four steps; no pure greys, no blue-blacks.",
+      "One tint, panther-eye amber, for the lens, the current selection and primary actions only.",
+      "SF system UI for everything readable, mono for numbers, Bricolage Grotesque 800 only for the wordmark.",
+      "ASCII ghost rosettes, revealed by light, for identity moments only.",
+      "Native iOS shapes and gestures; camera chrome fixed like the system Camera app, reading surfaces follow Dynamic Type.",
+      "Plain words first, the real term after in grey."
+    ],
+    "rules": [
+      {
+        "name": "The One Eye Rule",
+        "body": "Amber is the only hue in the interface, and it means \"this one\" or \"do this\". If something is amber, a user can tap it or it is the current choice; decoration is never amber.",
+        "section": "colors"
+      },
+      {
+        "name": "The Warm Coat Rule",
+        "body": "Every dark surface is a coat step. Pure #000 appears only behind film pixels (the gate, thumbnails, Darkroom strip canvases) so letterboxing reads as unexposed film, not as UI.",
+        "section": "colors"
+      },
+      {
+        "name": "The Plain Word First Rule",
+        "body": "Every control leads with what it does in plain words, followed by the real term in Ink 3: \"Brightness · exposure, EV\", \"Frame size · format\", \"Glow · halation\", \"Development · push / pull\". Teach the term; never lead with it.",
+        "section": "typography"
+      },
+      {
+        "name": "The Clean Overlay Rule",
+        "body": "The camera overlay carries no lab jargon. The gate readout says \"ISO 40 · slide film\" and \"made for indoor light\", not \"3400K\" or \"E-6\". Real terms live in Settings, in grey.",
+        "section": "typography"
+      },
+      {
+        "name": "The Coat Step Rule",
+        "body": "To raise something, move it one coat step lighter. Add a shadow only when it physically floats over live content (sheet, toast).",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** use Panther-Eye Amber (#f2a23a) only for the current selection, primary actions, text actions, numeric readouts and focus.",
+      "**Do** put amber-ink (#1a0f02) text on every amber fill.",
+      "**Do** raise surfaces by one coat step (coat-0 → coat-1 → coat-2 → coat-3) before reaching for a shadow.",
+      "**Do** size reading surfaces (sheets, screens, viewer, toasts) in rem so they follow Dynamic Type, and keep camera chrome in fixed px.",
+      "**Do** keep every target at 44pt or more; a 36pt visual chip gets a `::after` hit area with `inset: -4px`.",
+      "**Do** write labels as plain words first, then the real term in Ink 3 (\"Brightness · exposure, EV\").",
+      "**Do** set numbers in mono with tabular figures.",
+      "**Do** keep the viewfinder visible: reserve the dial and hint rows, and lift the gate above the half-height Film sheet.",
+      "**Do** use the spring curve for anything that travels and the out curve for press feedback and fades.",
+      "**Do** honour Reduce Motion with a still intro on first run and no develop animation.",
+      "**Do** generate any new brand raster from `app/brand/mark.js` through `tools/make-icons.mjs`, so it carries its provenance."
+    ],
+    "donts": [
+      "**Don't** introduce a second hue, a gradient accent or coloured category tags; amber is the only tint.",
+      "**Don't** use pure #000 or cool greys for UI surfaces; black is only for film pixels inside the gate and thumbnails.",
+      "**Don't** set any UI text in Bricolage Grotesque; it exists only for the wordmark.",
+      "**Don't** put ASCII art on working controls or behind reading text; it belongs to identity moments (intro, latent image, dial, empty states).",
+      "**Don't** put lab jargon (Kelvin, process names, D-max) in the camera overlay.",
+      "**Don't** use skeuomorphic camera styling: leatherette, chrome dials, film-can art, sprocket borders.",
+      "**Don't** let a chip cycle values silently; open the explained setting instead.",
+      "**Don't** show controls the device can't honour (zoom without browser support); hide them or explain in plain words."
+    ]
+  }
+}

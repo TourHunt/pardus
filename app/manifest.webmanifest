@@ -1,0 +1,16 @@
+{
+  "name": "Pardus",
+  "short_name": "Pardus",
+  "description": "A camera that develops every photo on real film stocks.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#090807",
+  "theme_color": "#090807",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/pardus.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}
