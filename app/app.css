@@ -83,12 +83,13 @@ input[type="range"]::-moz-range-thumb { width: 26px; height: 26px; border: 0; bo
 .launch-cat { position: relative; width: 168px; height: auto; color: #050403; opacity: 0; transform: perspective(420px) translateX(-22px) rotateY(-32deg) scale(.92); transform-origin: 60% 50%;
   transition: opacity .55s var(--ease) .12s, transform 1.35s var(--ease) .05s; }
 /* the P: light through the rosette, traced stem first */
-.launch-p { stroke-dasharray: 480; stroke-dashoffset: 480; transition: stroke-dashoffset .75s cubic-bezier(.6, 0, .2, 1) .8s; filter: drop-shadow(0 0 24px rgba(255, 190, 100, .9)); }
+/* the P surfaces like light rising up the thigh: revealed from the belly upward */
+.launch-p { clip-path: inset(100% 0 0 0); transition: clip-path .8s cubic-bezier(.6, 0, .2, 1) .8s; filter: drop-shadow(0 0 24px rgba(255, 190, 100, .9)); }
 .launch-word { position: relative; display: flex; gap: .34em; font: 500 15px/1 'Jost', var(--sans); letter-spacing: 0; color: var(--ink); }
 .launch-word span { opacity: 0; transform: translateY(6px); transition: opacity .6s var(--ease), transform .6s var(--ease); transition-delay: calc(1s + var(--i) * 45ms); }
 .launch.in .launch-glow { opacity: 1; transform: none; }
 .launch.in .launch-cat { opacity: 1; transform: none; }
-.launch.in .launch-p { stroke-dashoffset: 0; }
+.launch.in .launch-p { clip-path: inset(0 0 0 0); }
 .launch.in .launch-word span { opacity: 1; transform: none; }
 .launch.out .launch-glow { opacity: 0; transform: scale(1.7); transition: opacity .46s var(--ease), transform .46s var(--ease); }
 .launch.out .launch-mark { transform: scale(1.04); transition-duration: .46s; }
