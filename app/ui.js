@@ -14,7 +14,7 @@ export const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<':
 let lastTick = 0;
 export function haptic(style = 'light') {
   if (!native) return;
-  if (style === 'tick') { const t = performance.now(); if (t - lastTick < 28) return; lastTick = t; }
+  if (style === 'tick') { const t = performance.now(); if (t - lastTick < 45) return; lastTick = t; }
   nativeCall({ cmd: 'haptic', style }).catch(() => {});
 }
 /** Haptic notches for any continuous control. Returns a function to call with every new value: a tick per notch

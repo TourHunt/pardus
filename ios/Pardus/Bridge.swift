@@ -202,17 +202,18 @@ final class Bridge: NSObject, ObservableObject, WKScriptMessageHandlerWithReply,
                 switch style {
                 case "prepare": hSelect.prepare(); hImpact.values.forEach { $0.prepare() }
                 case "select": hSelect.selectionChanged(); hSelect.prepare()
-                case "tick": impact(.rigid, 0.45)                 // a fine detent: zoom steps, slider notches
-                case "detent": impact(.rigid, 0.8)                // a landmark: a lens stop, zero on a slider
-                case "edge": impact(.medium, 0.9)                 // the end of travel
-                case "soft": impact(.soft, 0.7)
+                // Everything is kept faint: a notch should be felt, never heard. The Camera app's wheel is the reference.
+                case "tick": impact(.rigid, 0.22)                 // a fine detent: zoom steps, slider notches
+                case "detent": impact(.rigid, 0.42)               // a landmark: a lens stop, zero on a slider
+                case "edge": impact(.light, 0.5)                  // the end of travel
+                case "soft": impact(.soft, 0.38)
                 case "success": hNotify.notificationOccurred(.success); hNotify.prepare()
                 case "warning": hNotify.notificationOccurred(.warning); hNotify.prepare()
                 case "error": hNotify.notificationOccurred(.error); hNotify.prepare()
-                case "medium": impact(.medium)
-                case "heavy": impact(.heavy)
-                case "rigid": impact(.rigid)
-                default: impact(.light)
+                case "medium": impact(.medium, 0.55)
+                case "heavy": impact(.heavy, 0.6)
+                case "rigid": impact(.rigid, 0.5)
+                default: impact(.light, 0.5)
                 }
             }
             replyHandler(["ok": true], nil)

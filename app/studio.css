@@ -177,6 +177,12 @@
 .pj-grid2 { grid-template-columns: repeat(2, 1fr); }
 .pj-gtile { aspect-ratio: 1; border-radius: 16px; background: rgba(255, 255, 255, .05); display: grid; place-items: center; overflow: hidden; transition: transform .14s var(--ease), background-color .15s; }
 .pj-gtile canvas { width: 100%; height: 100%; display: block; }
+/* sticker drawers: chips that scroll sideways, then tiles on a paper tone so black ink and clear tape both read */
+.pj-cats { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 -18px 12px; padding: 0 18px; scroll-padding-inline: 18px; }
+.pj-cats::-webkit-scrollbar { display: none; }
+.pj-gtile.paper { background: #e9e5dc; }
+.pj-gtile.paper canvas { opacity: 0; transition: opacity .25s var(--ease); }
+.pj-gtile.paper.on canvas { opacity: 1; }
 .pj-gtile.line { aspect-ratio: 1.7; }
 .pj-gtile.wide { aspect-ratio: 1.7; }
 .pj-gtile.labelled { grid-template-rows: minmax(0, 1fr) auto; padding-bottom: 8px; }

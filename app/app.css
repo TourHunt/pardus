@@ -65,7 +65,8 @@ h1, h2, h3, p { margin: 0; }
 
 /* plain iOS-style range: thin track, white knob */
 input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: 28px; background: transparent; margin: 0; touch-action: pan-y; --p: 50%; }
-input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--amber) var(--p), rgba(120, 120, 128, .36) var(--p)); }
+/* the fill runs from the slider's anchor (--a: its zero, 0% unless the range spans zero) to the thumb */
+input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, rgba(120, 120, 128, .36) min(var(--a, 0%), var(--p)), var(--amber) min(var(--a, 0%), var(--p)) max(var(--a, 0%), var(--p)), rgba(120, 120, 128, .36) max(var(--a, 0%), var(--p))); }
 input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; margin-top: -11px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .3), 0 0 0 .5px rgba(0, 0, 0, .04); }
 input[type="range"]::-moz-range-track { height: 4px; border-radius: 2px; background: rgba(120, 120, 128, .36); }
 input[type="range"]::-moz-range-progress { height: 4px; border-radius: 2px; background: var(--amber); }
@@ -227,7 +228,10 @@ html.native-cam .cam.cam-off .viewfinder { background: #0b0b0b; }
 .cam[data-mode="film"] .viewfinder { background: #0b0b0b; }
 
 /* 16:9 runs the picture down behind the controls, which then sit on a soft shade */
-.cam.tall .panel { background: linear-gradient(to bottom, rgba(0, 0, 0, .3), rgba(0, 0, 0, .62) 30%, rgba(0, 0, 0, .8)); }
+/* 16:9 runs the picture under the controls; only the band behind them is shaded, the picture above stays bright */
+.cam.tall .panel::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--panel-h, 240px) + 64px); pointer-events: none;
+  background: linear-gradient(to bottom, rgba(0, 0, 0, 0), rgba(0, 0, 0, .3) 64px, rgba(0, 0, 0, .5)); }
+.cam.tall .zoom-wheel { bottom: var(--overlap, 0px); }
 .cam.tall .vf-bottom { bottom: calc(var(--overlap, 0px) + 12px); }
 .cam.tall .viewfinder { transition: none; }
 
@@ -300,7 +304,7 @@ html.native-cam .cam.cam-off .viewfinder { background: #0b0b0b; }
 .zooms { transition: opacity .2s var(--ease), transform .3s var(--ease); }
 .cam.ev-open .zooms { opacity: 0; transform: scale(.94); pointer-events: none; }
 .zooms button[aria-pressed="true"] { width: 38px; height: 38px; font-size: 12px; color: var(--amber); }
-.cam.wheeling .zooms { opacity: 0; }
+.cam.wheeling .zooms, .cam.wheeling .ev-btn { opacity: 0; pointer-events: none; }
 .zoom-wheel { position: absolute; left: 0; right: 0; bottom: 0; height: 150px; z-index: 4; pointer-events: none; opacity: 0; transform: translateY(24px); transition: opacity .22s var(--ease), transform .35s var(--ease); }
 .zoom-wheel canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .zoom-wheel b { position: absolute; left: 50%; top: 56px; transform: translateX(-50%); font-size: 19px; font-weight: 600; color: var(--amber); font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px rgba(0, 0, 0, .3); }

@@ -3,6 +3,9 @@
 // piece of code draws the editor, the export and the thumbnails in the sheets. Every sticker is drawn here from
 // scratch: Pardus's own set, no image assets.
 
+import { LIBRARY, CATS, ADJUST, hasAdjust, paintSticker, stickerReady, preloadStickers } from './stickers.js';
+export { CATS as STICKER_CATS, ADJUST as STICKER_ADJUST, hasAdjust, stickerReady, preloadStickers };
+
 const TAU = Math.PI * 2;
 const SANS = '-apple-system, "SF Pro Display", system-ui, "Segoe UI", "Helvetica Neue", sans-serif';
 const SERIF = 'ui-serif, "New York", "Iowan Old Style", Georgia, "Times New Roman", serif';
@@ -159,7 +162,7 @@ function doodle(g, pts, W, H, col, lw) {
   const L = P[P.length - 1]; g.lineTo(L[0], L[1]); g.stroke();
 }
 
-export const STICKERS = [
+const CLASSIC = [
   { id: 'tape-cream', name: 'Tape', tags: 'tape washi masking cream', ar: 3.4, draw: (g, W, H) => tape(g, W, H, 'rgba(236,224,196,.86)') },
   { id: 'tape-rose', name: 'Rose tape', tags: 'tape washi pink rose', ar: 3.4, draw: (g, W, H) => tape(g, W, H, 'rgba(234,176,168,.84)') },
   { id: 'tape-sky', name: 'Sky tape', tags: 'tape washi blue sky', ar: 3.4, draw: (g, W, H) => tape(g, W, H, 'rgba(166,198,222,.84)') },
@@ -249,8 +252,17 @@ export const STICKERS = [
     doodle(g, pts, W, H, '#f2a23a', H * 0.18);
   } },
 ];
-export const stickerOf = id => STICKERS.find(s => s.id === id) || STICKERS[0];
-export function drawSticker(g, e, W, H) { stickerOf(e.st).draw(g, W, H); }
+// The library (stickers.js) first, then the original die-cut set as "Classic".
+// Classic pieces the library now does better are retired from the picker, but still draw in saved projects.
+const RETIRED = new Set(['tape-cream', 'tape-rose', 'tape-sky', 'tape-grid', 'tape-dots', 'tape-stripe', 'filmstrip', 'note', 'ticket', 'arrow-doodle', 'circle-doodle', 'underline',
+  // drawn flowers that now have a real photograph beside them
+  'bt-sunflower', 'bt-rose', 'bt-cosmos', 'bt-tulip', 'bt-leaf']);
+const ALL = [...LIBRARY, ...CLASSIC.map(s => ({ ...s, cat: 'classic' }))];
+export const STICKERS = ALL.filter(s => !RETIRED.has(s.id));
+const BY_ID = new Map(ALL.map(s => [s.id, s]));
+export const stickerOf = id => BY_ID.get(id) || STICKERS[0];
+/** A sticker layer: rendered once at its on-screen resolution, with its photo-style adjustments, then cached. */
+export function drawSticker(g, e, W, H) { paintSticker(g, stickerOf(e.st), W, H, e.adj); }
 
 // ============================================================================================ widgets
 // Small pieces of information set like type: the date as a film camera prints it, a calendar leaf, the time.

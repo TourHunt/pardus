@@ -114,7 +114,7 @@ function layout() {
   root.setProperty('--row-top', rowTop + 'px'); root.setProperty('--vf-top', y + 'px');
   root.setProperty('--vf-left', Math.round((W - w) / 2) + 'px'); root.setProperty('--vf-w', w + 'px'); root.setProperty('--vf-h', h + 'px');
   Object.assign(L, { left: Math.round((W - w) / 2), top: y, w, h });
-  cam.classList.toggle('tall', tall); root.setProperty('--overlap', Math.max(0, y + h - (H - panelH)) + 'px');
+  cam.classList.toggle('tall', tall); root.setProperty('--overlap', Math.max(0, y + h - (H - panelH)) + 'px'); root.setProperty('--panel-h', panelH + 'px');
   placeModes(); if (cam.classList.contains('ev-open')) drawDial();
   if (cam.classList.contains('lifted')) liftViewfinder(true); else placePreview(0.32);
   if (wheel.active) drawWheel();
@@ -289,14 +289,26 @@ function setZoom(z, { animated = false } = {}) {
 }
 // The wheel's ticks, felt: a fine notch for every tick on the dial, a firm detent at each lens, a knock at either end.
 // A tap on a lens chip glides there, so it gets the one detent of arriving rather than a run of notches.
-const zStep = z => (z < 1 ? 0.025 : z < 2 ? 0.05 : z < 5 ? 0.1 : 0.25);
+// Like the Camera app, the notches are exponential: evenly spaced on the dial, each one the same zoom *ratio*
+// (about 16 to a doubling), with every lens landing exactly on a notch.
+const NOTCHES_PER_DOUBLING = 16;
 let zTicks = null;
-function zoomTick(z) {
-  if (!zTicks || zTicks.min !== caps.minZoom || zTicks.max !== caps.maxZoom) {
-    const list = []; for (let t = caps.minZoom; t <= caps.maxZoom + 1e-6; t += zStep(t)) list.push(t);
-    zTicks = { min: caps.minZoom, max: caps.maxZoom, list };
+function wheelTicks() {
+  const lenses = caps.zooms || [], key = caps.minZoom + '|' + caps.maxZoom + '|' + lenses.join(',');
+  if (zTicks?.key === key) return zTicks.list;
+  const anchors = [...new Set([caps.minZoom, ...lenses.filter(l => l > caps.minZoom && l < caps.maxZoom), caps.maxZoom])].sort((a, b) => a - b);
+  const list = [];
+  for (let i = 0; i < anchors.length - 1; i++) {
+    const a = anchors[i], b = anchors[i + 1], n = Math.max(1, Math.round(Math.log2(b / a) * NOTCHES_PER_DOUBLING));
+    for (let k = 0; k < n; k++) list.push(a * Math.pow(b / a, k / n));
   }
-  let lo = 0, hi = zTicks.list.length; while (lo < hi) { const m = (lo + hi) >> 1; if (zTicks.list[m] <= z + 1e-6) lo = m + 1; else hi = m; }
+  list.push(caps.maxZoom);
+  zTicks = { key, list };
+  return list;
+}
+function zoomTick(z) {
+  const list = wheelTicks();
+  let lo = 0, hi = list.length; while (lo < hi) { const m = (lo + hi) >> 1; if (list[m] <= z + 1e-6) lo = m + 1; else hi = m; }
   return lo;
 }
 function zoomFeel(from, to, animated) {
@@ -341,11 +353,14 @@ function drawWheel() {
   const R = Math.round(w * 0.55), cx = w / 2, cy = 26 + R;          // rim 26 px below the top of the band
   const ang = z => (Math.log(z) - Math.log(Z)) * WHEEL_K;
   const at = (a, r) => [cx + Math.sin(a) * r, cy - Math.cos(a) * r];
-  g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.fillStyle = 'rgba(0,0,0,.42)'; g.fill();
+  // the disc; over a 16:9 picture it melts into the controls band instead of ending in a hard line
+  const disc = g.createLinearGradient(0, cy - R, 0, h), tall = cam.classList.contains('tall');
+  disc.addColorStop(0, 'rgba(0,0,0,.42)'); disc.addColorStop(0.6, 'rgba(0,0,0,.42)'); disc.addColorStop(1, tall ? 'rgba(0,0,0,0)' : 'rgba(0,0,0,.42)');
+  g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.fillStyle = disc; g.fill();
   // ticks: a fine scale with longer marks at the lenses
   const lenses = caps.zooms.length ? caps.zooms : [1];
   g.lineCap = 'round';
-  for (let z = caps.minZoom; z <= caps.maxZoom + 1e-6; z += zStep(z)) {
+  for (const z of wheelTicks()) {
     const a = ang(z); if (Math.abs(a) > 1.35) continue;
     const major = lenses.some(l => Math.abs(l - z) < 1e-3), len = major ? 15 : 7;
     const fade = 1 - Math.max(0, Math.abs(a) - 0.9) / 0.45;
@@ -355,8 +370,9 @@ function drawWheel() {
   }
   // lens labels, set along the arc: the factor, and the focal length under it
   for (const l of lenses) {
-    const a = ang(l); if (Math.abs(a) > 1.2 || Math.abs(l - Z) < 0.04) continue;
-    g.save(); const [x, y] = at(a, R - 36); g.translate(x, y); g.rotate(a);
+    // a label gives way to the readout as the pointer reaches it, rather than printing over it
+    const a = ang(l), clear = Math.min(1, Math.max(0, (Math.abs(a) - 0.1) / 0.16)); if (Math.abs(a) > 1.2 || clear <= 0) continue;
+    g.save(); g.globalAlpha = clear; const [x, y] = at(a, R - 36); g.translate(x, y); g.rotate(a);
     g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = 'rgba(255,255,255,.95)';
     g.font = '600 17px -apple-system, system-ui, sans-serif'; g.fillText(l < 1 ? String(l) : String(Math.round(l * 10) / 10), 0, 0);
     g.font = '500 11px -apple-system, system-ui, sans-serif'; g.fillStyle = 'rgba(255,255,255,.5)'; g.fillText(Math.round(26 * l) + 'MM', 0, 18);

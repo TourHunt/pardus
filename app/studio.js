@@ -18,7 +18,7 @@ import { needsRender, finalBlob, renderRecord } from './pipeline.js';
 import { LOOKS, lookById, analyse, suggest } from './looks.js';
 import { loadPublished } from './camera.js';
 import { native, nativeCall, haptic, toast, actionSheet, saveToPhotos, saveVideoToPhotos, fileName, esc, sleep, when, sheetGestures, edgeSwipe } from './ui.js';
-import { SHAPES, shapeOf, isLine, drawShape, STICKERS, stickerOf, drawSticker, WIDGETS, widgetOf, drawWidget, drawStrokes, paintThumb } from './layers.js';
+import { SHAPES, shapeOf, isLine, drawShape, STICKERS, STICKER_CATS, STICKER_ADJUST, hasAdjust, stickerReady, preloadStickers, stickerOf, drawSticker, WIDGETS, widgetOf, drawWidget, drawStrokes, paintThumb } from './layers.js';
 
 const ic = (id, cls = 'i') => `<svg class="${cls}" aria-hidden="true"><use href="#${id}"/></svg>`;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -378,6 +378,7 @@ export class Studio {
     this.imgs = new Map(); this.loading = new Map(); this.ver = 0; this.raf = 0; this.devQ = Promise.resolve();
     this.ptrs = new Map(); this.gest = null; this.swap = null; this.guides = null; this.snapKey = '';
     this.file = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*', multiple: true, hidden: true });
+    addEventListener('pardus:stickers', () => { if (this.doc) this.requestDraw(true); });   // a photo sticker's picture arrived
     document.body.appendChild(this.file);
     el.classList.add('studio');
     el.innerHTML = `<div class="st-home" data-home></div>
@@ -560,6 +561,7 @@ export class Studio {
     await posts.put(this.rec);
   }
   async coverBlob() {
+    await this.stickerPics();
     const c = document.createElement('canvas'), H = hOf(this.doc); c.width = 360; c.height = Math.round(360 * H);
     drawDoc(c.getContext('2d'), this.doc, { x0: 0, k: 360, img: pid => this.imgs.get(pid) });
     return toBlob(c, 0.8);
@@ -1079,7 +1081,7 @@ export class Studio {
   // ------------------------------------------------------------------ trays
   slider(key, label, min, max, step, val, fmt, def = null) {
     const p = ((val - min) / (max - min)) * 100;
-    return `<label class="st-sl inline"><span>${label}</span><input type="range" data-sl="${key}" min="${min}" max="${max}" step="${step}" value="${val}" ${def != null ? `data-default="${def}"` : ''} style="--p:${p}%" aria-label="${label}"><output class="num">${fmt(val)}</output></label>`;
+    return `<label class="st-sl inline"><span>${label}</span><input type="range" data-sl="${key}" min="${min}" max="${max}" step="${step}" value="${val}" ${def != null ? `data-default="${def}"` : ''} style="--p:${p}%${min < 0 && max > 0 ? `;--a:${(-min / (max - min)) * 100}%` : ''}" aria-label="${label}"><output class="num">${fmt(val)}</output></label>`;
   }
   swatches(key, val, { none = false } = {}) {
     val = (val || '').toLowerCase();
@@ -1115,7 +1117,11 @@ export class Studio {
       const grp = shapeOf(e.shape).group;
       return `<div class="pj-tiles">${SHAPES.filter(s => s.group === grp).map(s => `<button class="pj-tile" data-shape="${s.id}" aria-pressed="${e.shape === s.id}" aria-label="${s.label}"><canvas data-paint="shape:${s.id}"></canvas></button>`).join('')}</div>`;
     }
-    if (e.k === 'sticker') return `<div class="pj-tiles">${STICKERS.map(s => `<button class="pj-tile" data-stk="${s.id}" aria-pressed="${e.st === s.id}" aria-label="${s.name}"><canvas data-paint="sticker:${s.id}"></canvas></button>`).join('')}</div>`;
+    if (e.k === 'sticker') {
+      const a = e.adj || {}, sign = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(Math.round(v));
+      return `${this.acts([['restk', 'i-swap', 'Replace'], ['adjreset', 'i-fit', 'Reset', '', false]])}
+        ${STICKER_ADJUST.map(([k, l, min, max]) => this.slider('adj-' + k, l, min, max, 1, Math.round(a[k] || 0), sign, 0)).join('')}`;
+    }
     if (e.k === 'widget') {
       const dt = new Date(e.ts || Date.now()), iso = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
       return `<div class="pj-tiles">${WIDGETS.map(w => `<button class="pj-tile wide" data-wk="${w.id}" aria-pressed="${e.wk === w.id}" aria-label="${w.name}"><canvas data-paint="widget:${w.id}"></canvas></button>`).join('')}</div>
@@ -1191,6 +1197,7 @@ export class Studio {
       srad: v => { e.rad = v / 100; return Math.round(v) + '%'; },
       dwd: v => { e.strokes.forEach(s => { s.wd = v / 1080; }); return Math.round(v) + ' px'; },
       filterAmount: v => { d.filter.amount = v; return String(Math.round(v)); },
+      ...Object.fromEntries(STICKER_ADJUST.map(([k]) => ['adj-' + k, v => { e.adj = { ...(e.adj || {}), [k]: v }; if (!hasAdjust(e.adj)) e.adj = null; return (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(Math.round(v)); }])),
       margin: v => { d.margin = v; return Math.round(v * 1080) + ' px'; }, gap: v => { d.gap = v; return Math.round(v * 1080) + ' px'; }, radius: v => { d.radius = v; return Math.round(v * 1080) + ' px'; },
     };
     b.querySelectorAll('[data-sl]').forEach(x => {
@@ -1206,7 +1213,7 @@ export class Studio {
     on('[data-talign]', x => { e.align = x.dataset.talign; haptic('select'); after(); });
     on('[data-sfill]', x => { e.line = x.dataset.sfill === 'line'; haptic('select'); after(); });
     on('[data-shape]', x => { e.shape = x.dataset.shape; haptic('select'); after(); });
-    on('[data-stk]', x => { const ar = stickerOf(x.dataset.stk).ar, c = center(e), area = e.w * e.h; e.st = x.dataset.stk; e.w = Math.sqrt(area * ar); e.h = e.w / ar; e.x = c.x - e.w / 2; e.y = c.y - e.h / 2; haptic('select'); after(); });
+
     on('[data-wk]', x => { const c = center(e), ar = widgetOf(x.dataset.wk).ar, h = e.h; e.wk = x.dataset.wk; e.color = widgetOf(e.wk).color; e.w = h * ar; e.x = c.x - e.w / 2; haptic('select'); after(); });
     on('[data-fr]', x => { setFrame(e, x.dataset.fr); haptic('select'); after(); });
     on('[data-shadow]', x => { e.shadow = x.dataset.shadow === '1'; haptic('select'); after(); });
@@ -1219,6 +1226,8 @@ export class Studio {
       reset: () => { e.ph.z = 1; e.ph.cx = 0.5; e.ph.cy = 0.5; haptic('select'); after(); },
       clear: () => this.layerAct('clear'),
       newdraw: () => { this.select(null); this.startDraw(); },
+      restk: () => this.stickerSheet({ replace: e }),
+      adjreset: () => { e.adj = null; haptic('select'); after(); },
       front: () => this.restack(e, 'front'), back: () => this.restack(e, 'back'), fwd: () => this.restack(e, 'fwd'), bwd: () => this.restack(e, 'bwd'),
       flip: () => { e.flip = !e.flip; haptic('select'); after(); },
       fillpage: () => { const H = hOf(d), s = clamp(Math.floor(center(e).x), 0, d.slides - 1); Object.assign(e, { x: s, y: 0, w: 1, h: H, rot: 0 }); haptic('select'); after(); },
@@ -1228,7 +1237,7 @@ export class Studio {
   paint(c, spec, e) {
     const [kind, id, ar] = spec.split(':');
     if (kind === 'shape') { const s = shapeOf(id); paintThumb(c, (g, w, h, k) => drawShape(g, { shape: id, fill: '#f5f3ef', sw: isLine(id) ? 0.05 : 0.02 }, w, h, k), Math.min(s.ar, 3)); }
-    if (kind === 'sticker') paintThumb(c, (g, w, h) => stickerOf(id).draw(g, w, h), stickerOf(id).ar);
+    if (kind === 'sticker') paintThumb(c, (g, w, h) => drawSticker(g, { st: id }, w, h), stickerOf(id).ar);
     if (kind === 'widget') { const wd = widgetOf(id); paintThumb(c, (g, w, h) => drawWidget(g, { wk: id, ts: e?.ts || Date.now(), color: wd.color === '#1c1c1e' ? '#f5f3ef' : wd.color }, w, h), Math.min(wd.ar, 4)); }
     if (kind === 'frame') paintThumb(c, (g, w, h) => { g.translate(w / 2, h / 2); drawImgLayer(g, { w, h, fr: id, ph: null }, null, null, true, '#262628', 1); g.fillStyle = 'rgba(242,162,58,.5)'; const r = innerRect({ w, h, fr: id }); if (id === 'circle') { g.beginPath(); g.ellipse(0, 0, w / 2, h / 2, 0, 0, Math.PI * 2); g.fill(); } else if (id === 'arch') { const R = Math.min(w / 2, h); g.beginPath(); g.moveTo(-w / 2, h / 2); g.lineTo(-w / 2, -h / 2 + R); g.arc(0, -h / 2 + R, w / 2, Math.PI, 0); g.lineTo(w / 2, h / 2); g.closePath(); g.fill(); } else { rr(g, r.x, r.y, r.w, r.h, id === 'round' ? Math.min(w, h) * 0.08 : 0); g.fill(); } }, +ar);
   }
@@ -1318,20 +1327,37 @@ export class Studio {
       })),
     });
   }
-  stickerSheet() {
+  // Stickers come in drawers: Tape, Paper, Botanicals, Film, Stamps & Labels, Doodles, Classic. Search looks in all
+  // of them. Thumbnails are painted a few per frame, only for the drawer that is open, so the sheet opens at once.
+  stickerSheet({ replace = null } = {}) {
+    preloadStickers(STICKERS.filter(s => s.img));   // the photographed ones start loading while the sheet rises
+    const cur = this.stickerCat || STICKER_CATS[0].id;
     this.openSheet({
-      title: 'Stickers', cls: 'tall',
+      title: replace ? 'Replace Sticker' : 'Stickers', cls: 'tall',
       html: `<label class="pj-search">${ic('i-search')}<input type="search" placeholder="Search stickers" enterkeyhint="search" autocomplete="off" autocorrect="off" aria-label="Search stickers"></label>
-        <div class="pj-grid4">${STICKERS.map(s => `<button class="pj-gtile" data-st="${s.id}" data-tags="${esc(s.name.toLowerCase() + ' ' + s.tags)}" aria-label="${esc(s.name)}"><canvas></canvas></button>`).join('')}</div>
+        <div class="pj-cats" role="tablist" aria-label="Sticker categories">${STICKER_CATS.map(c => `<button class="chip" role="tab" data-tab="${c.id}" aria-pressed="${c.id === cur}">${esc(c.name)}</button>`).join('')}</div>
+        <div class="pj-grid3 pj-stk">${STICKERS.map(s => `<button class="pj-gtile paper" data-st="${s.id}" data-cat="${s.cat}" data-tags="${esc(s.name.toLowerCase() + ' ' + s.tags)}" aria-label="${esc(s.name)}" hidden><canvas></canvas></button>`).join('')}</div>
         <p class="pj-empty" hidden>No stickers match.</p>`,
       wire: (b, close) => {
-        b.querySelectorAll('[data-st]').forEach(x => { const s = stickerOf(x.dataset.st); paintThumb(x.querySelector('canvas'), (g, w, h) => s.draw(g, w, h), s.ar); x.addEventListener('click', () => { close(); this.addSticker(s.id); }); });
-        const q = b.querySelector('input'), empty = b.querySelector('.pj-empty');
-        q.addEventListener('input', () => {
+        const tiles = [...b.querySelectorAll('[data-st]')], painted = new WeakSet(), q = b.querySelector('input'), empty = b.querySelector('.pj-empty'), grid = b.querySelector('.pj-stk');
+        let cat = cur, queue = [], raf = 0;
+        const pump = () => { raf = 0; const t0 = performance.now(); while (queue.length && performance.now() - t0 < 10) { const x = queue.shift(); if (x.hidden || painted.has(x)) continue; const s = stickerOf(x.dataset.st);
+          if (!stickerReady(s)) { painted.add(x); preloadStickers([s]).then(() => { painted.delete(x); if (!x.hidden) { queue.push(x); if (!raf) raf = requestAnimationFrame(pump); } }); continue; }
+          painted.add(x); paintThumb(x.querySelector('canvas'), (g, w, h) => drawSticker(g, { st: s.id }, w, h), s.ar); x.classList.add('on'); } if (queue.length) raf = requestAnimationFrame(pump); };
+        const show = () => {
           const t = q.value.trim().toLowerCase(); let n = 0;
-          b.querySelectorAll('[data-st]').forEach(x => { const hit = !t || x.dataset.tags.includes(t); x.hidden = !hit; n += hit; });
-          empty.hidden = n > 0;
-        });
+          tiles.forEach(x => { const hit = t ? x.dataset.tags.includes(t) : x.dataset.cat === cat; x.hidden = !hit; n += hit; });
+          b.querySelectorAll('[data-tab]').forEach(c => c.setAttribute('aria-pressed', String(!t && c.dataset.tab === cat)));
+          empty.hidden = n > 0; queue = tiles.filter(x => !x.hidden && !painted.has(x)); if (!raf) raf = requestAnimationFrame(pump);
+        };
+        b.querySelectorAll('[data-tab]').forEach(c => c.addEventListener('click', () => {
+          if (cat === c.dataset.tab && !q.value) return;
+          cat = this.stickerCat = c.dataset.tab; q.value = ''; haptic('select'); grid.scrollTop = 0; show();
+          c.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: 'smooth' });
+        }));
+        q.addEventListener('input', show);
+        tiles.forEach(x => x.addEventListener('click', () => { close(); if (replace) this.swapSticker(replace, x.dataset.st); else this.addSticker(x.dataset.st); }));
+        show();
       },
     });
   }
@@ -1455,7 +1481,17 @@ export class Studio {
     const c = this.canvases?.[this.cur]; if (!c) return;
     c.animate([{ transform: 'scale(.985)' }, { transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.23,1,.32,1)' });
   }
-  addSticker(id) { const s = stickerOf(id), w = s.ar > 2 ? 0.5 : 0.3; this.place({ id: uid(), k: 'sticker', x: 0, y: 0, w, h: w / s.ar, rot: s.ar > 2 ? -0.08 : 0, st: id }); }
+  // sized by area, so a tall sprig and a long strip of tape arrive looking the same weight on the page
+  addSticker(id) {
+    const s = stickerOf(id), A = s.ar > 2.5 ? 0.05 : 0.1; let w = Math.sqrt(A * s.ar), h = w / s.ar;
+    const k = Math.min(1, 0.75 / w, 0.8 / h); w *= k; h *= k;
+    this.place({ id: uid(), k: 'sticker', x: 0, y: 0, w, h, rot: s.cat === 'tape' || s.ar > 2.5 ? -0.08 : 0, st: id });
+  }
+  swapSticker(e, id) {
+    const ar = stickerOf(id).ar, c = center(e), area = e.w * e.h;
+    e.st = id; e.w = Math.sqrt(area * ar); e.h = e.w / ar; e.x = c.x - e.w / 2; e.y = c.y - e.h / 2;
+    haptic('select'); this.commit(); this.renderTray(); this.requestDraw(true); this.placePill();
+  }
   addShape(id) {
     const s = shapeOf(id), line = isLine(id), w = line ? 0.6 : 0.34, h = line ? Math.max(0.05, w / s.ar) : w / s.ar;
     this.place({ id: uid(), k: 'shape', x: 0, y: 0, w, h, rot: 0, shape: id, fill: line ? inkFor(this.doc) : '#f2a23a', line: false, sw: line ? 0.008 : 0.012, rad: 0.18 });
@@ -1724,7 +1760,10 @@ export class Studio {
     }
   }
   /** Bitmaps for every photo touching pages [lo, hi), each decoded only as large as it lands in the export. */
+  /** Photo stickers draw from pictures that load on first use: have them in before anything is rendered to keep. */
+  stickerPics() { return preloadStickers(this.doc.els.filter(e => e.k === 'sticker').map(e => stickerOf(e.st))); }
   async exportImages(lo, hi, k, cache) {
+    await this.stickerPics();
     const d = this.doc, need = new Map();
     for (const e of d.els) {
       if (!e.ph || e.hidden) continue;

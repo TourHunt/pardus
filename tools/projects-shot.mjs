@@ -86,7 +86,14 @@ await click('[data-b="done"]'); await W(400);
 // sticker and shape
 await click('[data-t="sticker"]'); await W(700); await snap('stickers');
 await page.locator('.pj-search input').fill('tape'); await W(300); await snap('stickers-search');
-await click('[data-st="tape-cream"]'); await W(700); await snap('sticker-added');
+await click('[data-st="tp-masking"]'); await W(700); await snap('sticker-added');
+await click('[data-b="done"]'); await W(400); await click('[data-t="sticker"]'); await W(700); await click('[data-tab="botanical"]'); await W(900); await snap('stickers-botanical');
+await click('[data-st="bt-daisy"]'); await W(700);
+await click('[data-t="edit"]'); await W(600);
+await page.evaluate(() => { for (const [k, v] of [['adj-temp', 60], ['adj-fade', 40], ['adj-grain', 50]]) { const x = document.querySelector(`[data-sl="${k}"]`); x.value = v; x.dispatchEvent(new Event('input', { bubbles: true })); x.dispatchEvent(new Event('change', { bubbles: true })); } });
+await W(700); await snap('sticker-adjust');
+await click('[data-a="restk"]'); await W(700); await click('[data-tab="stamp"]'); await W(900); await snap('stickers-replace');
+await click('[data-st="sl-wax"]'); await W(700); await click('[data-t="edit"]'); await W(500);
 await click('[data-b="done"]'); await W(300);
 await click('[data-t="shape"]'); await W(700); await snap('shapes');
 await click('[data-sh="star"]'); await W(600);
