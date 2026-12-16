@@ -1,4 +1,4 @@
-// Darkroom: a library of photos and projects, and a Lightroom-style editor on top of the film engine.
+// Darkroom: a library of photos and batches, and a Lightroom-style editor on top of the film engine.
 // A project groups photos under one look (film + adjustments) that can be applied to all of them at once; every
 // photo can still be edited on its own. Photos come from the camera, or straight from the iPhone's library.
 import { Developer, HUES, ZONES, DEFAULT_ADJUST, cloneAdjust, isIdentity, curveLUT, geometry, analyze } from './engine/develop.js';
@@ -7,7 +7,7 @@ import { photos, projects, blobURL } from './store.js';
 import { finalBlob, thumbFor, effectiveAdjust } from './pipeline.js';
 import { LOOKS, lookById, applyLook, analyse as measure, suggest } from './looks.js';
 import { loadPublished } from './camera.js';
-import { $, native, nativeCall, nativeInfo, sleep, frame, haptic, toast, actionSheet, askText, saveToPhotos, fileName, esc, edgeSwipe } from './ui.js';
+import { $, native, nativeCall, nativeInfo, sleep, frame, haptic, detents, toast, actionSheet, askText, saveToPhotos, fileName, esc, edgeSwipe } from './ui.js';
 
 const ic = (id, cls = 'i') => `<svg class="${cls}" aria-hidden="true"><use href="#${id}"/></svg>`;
 const GEO = ['rot90', 'flipH', 'angle', 'crop'];
@@ -133,12 +133,12 @@ export class Darkroom {
         <h1 class="nav-title">${esc(this.selecting ? (this.sel.size ? `${this.sel.size} Selected` : 'Select Photos') : title)}</h1>
         <div class="nav-actions">
           ${showSelect ? `<button class="text-btn" data-a="select">${this.selecting ? 'Done' : 'Select'}</button>` : ''}
-          ${this.selecting ? '' : `<button class="nav-btn" data-a="${inProject ? 'project-more' : 'add'}" aria-label="${inProject ? 'Project options' : 'Add'}">${ic(inProject ? 'i-more' : 'i-plus')}</button>`}
+          ${this.selecting ? '' : `<button class="nav-btn" data-a="${inProject ? 'project-more' : 'add'}" aria-label="${inProject ? 'Batch options' : 'Add'}">${ic(inProject ? 'i-more' : 'i-plus')}</button>`}
         </div>
       </div>
       <div class="scroll" data-scroll>
         <h1 class="large-title">${esc(title)}</h1>
-        ${inProject ? '' : `<div class="dr-segs"><div class="seg" role="group" aria-label="Show"><button data-tab="all" aria-pressed="${v.tab === 'all'}">Photos</button><button data-tab="projects" aria-pressed="${v.tab === 'projects'}">Projects</button></div></div>`}
+        ${inProject ? '' : `<div class="dr-segs"><div class="seg" role="group" aria-label="Show"><button data-tab="all" aria-pressed="${v.tab === 'all'}">Photos</button><button data-tab="projects" aria-pressed="${v.tab === 'projects'}">Batches</button></div></div>`}
         <div data-content></div>
       </div>
       ${this.selecting ? this.toolbar(inProject) : ''}`;
@@ -162,12 +162,12 @@ export class Darkroom {
       const imgs = top.map(x => `<img alt="" src="${blobURL('cover' + x.id, x.thumb || x.original)}">`).join('');
       cards.push(`<button class="project" data-project="${p.id}"><div class="cover n${Math.min(3, n) || 0} ${n ? '' : 'empty'}">${n ? imgs : ic('i-photos')}</div><b>${esc(p.name)}</b><span>${count(n, 'photo')}${p.look?.film ? ' · ' + esc(stockOf(p.look.film.stock).name) : ''}</span></button>`);
     }
-    return `<div class="projects"><button class="project new" data-a="new-project"><div class="cover empty">${ic('i-plus')}</div><b>New Project</b><span>Photos that share one look</span></button>${cards.join('')}</div>
-      ${all.length ? '' : '<p class="footnote" style="padding:22px 4px 0">A project holds a set of photos that share one look. Edit the look once and every photo follows; each photo can still be edited on its own.</p>'}`;
+    return `<div class="projects"><button class="project new" data-a="new-project"><div class="cover empty">${ic('i-plus')}</div><b>New Batch</b><span>Photos that share one look</span></button>${cards.join('')}</div>
+      ${all.length ? '' : '<p class="footnote" style="padding:22px 4px 0">A batch is a set of photos that share one look. Edit the look once and every photo follows; each photo can still be edited on its own.</p>'}`;
   }
   libraryBody(list) {
     if (list.length) return this.grid(list);
-    return `<div class="empty">${ic('i-photos')}<h2>Bring in your photos</h2><p>Add photos you’ve already taken to develop them on film, edit them, or group them into projects.</p><button class="btn-primary" data-a="import">Add from iPhone</button></div>`;
+    return `<div class="empty">${ic('i-photos')}<h2>Bring in your photos</h2><p>Add photos you’ve already taken to develop them on film, edit them, or group them into batches.</p><button class="btn-primary" data-a="import">Add from iPhone</button></div>`;
   }
   projectBody(p, list) {
     const look = p.look;
@@ -175,7 +175,7 @@ export class Darkroom {
     if (!list.length) return `<div class="empty">${ic('i-photos')}<h2>Add photos to ${esc(p.name)}</h2><p>Pick from Pardus or your iPhone. Then set one look for all of them.</p><button class="btn-primary" data-a="add-photos">Add Photos</button></div>`;
     return `<p class="lede" style="margin-top:-8px">${count(list.length, 'photo')}</p>
       <div class="proj-actions"><button class="pill-btn" data-a="add-photos">${ic('i-plus')}Add Photos</button><button class="pill-btn" data-a="post">${ic('i-layers')}Create Post</button></div>
-      <button class="look-card" data-a="look"><span class="sw">${ic('i-film')}</span><span class="grow"><b>Project look</b><span>${esc(lookText)} · applies to all ${list.length}</span></span>${ic('i-chev-right', 'i chev')}</button>
+      <button class="look-card" data-a="look"><span class="sw">${ic('i-film')}</span><span class="grow"><b>Batch look</b><span>${esc(lookText)} · applies to all ${list.length}</span></span>${ic('i-chev-right', 'i chev')}</button>
       ${this.grid(list)}`;
   }
   grid(list) {
@@ -185,7 +185,7 @@ export class Darkroom {
   toolbar(inProject) {
     const n = this.sel.size, d = n ? '' : 'disabled';
     const b = (a, icon, label) => `<button data-a="${a}" ${d}>${ic(icon)}<span>${label}</span></button>`;
-    return `<div class="toolbar">${inProject ? b('apply-look', 'i-sync', 'Apply Look') : b('to-project', 'i-folder', 'Project')}${b('paste', 'i-paste', 'Paste')}${b('post', 'i-layers', 'Post')}${b('export', 'i-share', 'Export')}${inProject ? b('remove', 'i-close', 'Remove') : b('delete', 'i-trash', 'Delete')}</div>`;
+    return `<div class="toolbar">${inProject ? b('apply-look', 'i-sync', 'Apply Look') : b('to-project', 'i-folder', 'Batch')}${b('paste', 'i-paste', 'Paste')}${b('post', 'i-layers', 'Project')}${b('export', 'i-share', 'Export')}${inProject ? b('remove', 'i-close', 'Remove') : b('delete', 'i-trash', 'Delete')}</div>`;
   }
   setSelecting(on) { this.selecting = on; this.sel.clear(); this.render(); }
 
@@ -211,7 +211,7 @@ export class Darkroom {
       studio: () => this.onStudio([]),
       add: () => {
         // the picker must open straight from the tap (Safari), so "Add from iPhone" is its own button below
-        actionSheet({ actions: [{ label: 'Add from iPhone', value: 'import' }, { label: 'New Project', value: 'new' }, { label: 'New Post', value: 'post' }] }).then(a => {
+        actionSheet({ actions: [{ label: 'Add from iPhone', value: 'import' }, { label: 'New Batch', value: 'new' }, { label: 'New Project', value: 'post' }] }).then(a => {
           if (a === 'import') this.importFromDevice(); if (a === 'new') this.newProject(); if (a === 'post') this.onStudio([]);
         });
       },
@@ -220,13 +220,13 @@ export class Darkroom {
       'add-photos': () => this.addToProject(project, list),
       post: () => this.onStudio(list.map(p => p.id).reverse()),
       'project-more': async () => {
-        const a = await actionSheet({ title: project.name, actions: [{ label: 'Add Photos', value: 'add' }, { label: 'Create Post', value: 'post' }, { label: 'Export All', value: 'export' }, { label: 'Rename', value: 'rename' }, { label: 'Delete Project', value: 'delete', destructive: true }] });
+        const a = await actionSheet({ title: project.name, actions: [{ label: 'Add Photos', value: 'add' }, { label: 'New Project from Batch', value: 'post' }, { label: 'Export All', value: 'export' }, { label: 'Rename', value: 'rename' }, { label: 'Delete Batch', value: 'delete', destructive: true }] });
         if (a === 'add') this.addToProject(project, list);
         if (a === 'post') this.onStudio(list.map(p => p.id).reverse());
         if (a === 'export') this.export(list);
-        if (a === 'rename') { const n = await askText({ title: 'Rename Project', value: project.name }); if (n) { await projects.put({ ...project, name: n }); this.render(); } }
+        if (a === 'rename') { const n = await askText({ title: 'Rename Batch', value: project.name }); if (n) { await projects.put({ ...project, name: n }); this.render(); } }
         if (a === 'delete') {
-          const ok = await actionSheet({ message: 'The project is deleted. Its photos stay in Photos.', actions: [{ label: 'Delete Project', value: 'y', destructive: true }] });
+          const ok = await actionSheet({ message: 'The batch is deleted. Its photos stay in your library.', actions: [{ label: 'Delete Batch', value: 'y', destructive: true }] });
           if (ok) { await projects.del(project.id); this.view = { name: 'library', tab: 'projects' }; this.render(); }
         }
       },
@@ -239,7 +239,7 @@ export class Darkroom {
     const picked = async () => (await Promise.all([...this.sel].map(id => photos.get(id)))).filter(Boolean);
     const act = {
       'apply-look': async () => {
-        if (!project.look) return toast('Set the project look first');
+        if (!project.look) return toast('Set the batch look first');
         await this.applyEdits(await picked(), e => withLook(e, project.look)); toast('Look applied');
       },
       paste: async () => {
@@ -258,7 +258,7 @@ export class Darkroom {
       },
       'to-project': async () => {
         const all = await projects.all();
-        const a = await actionSheet({ title: 'Add to Project', actions: [...all.map(p => ({ label: p.name, value: p.id })), { label: 'New Project…', value: 'new' }] });
+        const a = await actionSheet({ title: 'Add to Batch', actions: [...all.map(p => ({ label: p.name, value: p.id })), { label: 'New Batch…', value: 'new' }] });
         if (a == null) return;
         const id = a === 'new' ? await this.newProject({ open: false, fill: false }) : a; if (id == null) return;
         for (const p of await picked()) await photos.patch(p.id, { projectId: id });
@@ -279,7 +279,7 @@ export class Darkroom {
     this.render(); this.changed();
   }
   async newProject({ open = true, fill = true } = {}) {
-    const n = await askText({ title: 'New Project', message: 'Photos in a project share one look.', placeholder: 'Name', value: `Project ${new Date().toLocaleDateString([], { month: 'short', day: 'numeric' })}`, ok: 'Create' });
+    const n = await askText({ title: 'New Batch', message: 'Photos in a batch share one look and edit together.', placeholder: 'Name', value: `Batch ${new Date().toLocaleDateString([], { month: 'short', day: 'numeric' })}`, ok: 'Create' });
     if (!n) return null;
     const id = await projects.add(n); haptic('success');
     if (open) { this.view = { name: 'project', id }; await this.render(); }
@@ -297,7 +297,7 @@ export class Darkroom {
       await photos.patch(id, patch);
     }
     await projects.put(await projects.get(project.id));
-    toast(`${count(ids.length, 'photo')} added${project.look ? ' with the project look' : ''}`); haptic('success');
+    toast(`${count(ids.length, 'photo')} added${project.look ? ' with the batch look' : ''}`); haptic('success');
     this.render(); this.changed();
   }
   // edit fn(edit) → new edit, then refresh thumbnails (full renders happen on export or when viewed)
@@ -314,7 +314,7 @@ export class Darkroom {
     if (!list.length) return;
     const first = list[list.length - 1];
     this.editor.open(first.id, {
-      look: project.look || lookOf(first.edit), title: 'Project Look',
+      look: project.look || lookOf(first.edit), title: 'Batch Look',
       onDone: async edit => {
         if (!edit) return this.render();
         const look = lookOf(edit);
@@ -758,11 +758,12 @@ class Editor {
     };
     show(this.get(k));
     const isFilm = k.startsWith('film.');
+    const feel = detents({ min, max, notches: Math.max(2, Math.min(24, Math.round((max - min) / step))), marks: def > min && def < max ? [def] : [] });
+    feel(this.get(k));
     const apply = (v, fast) => {
       v = Math.round(v / step) * step; v = Math.min(max, Math.max(min, +v.toFixed(4)));
       if (v === this.get(k)) return;
-      if (Math.abs(v - def) < 1e-6 && Math.abs(this.get(k) - def) > 1e-6) haptic('select');
-      this.set(k, v); show(v);
+      feel(v); this.set(k, v); show(v);
       if (!isFilm) this.draw(fast);
       else if (k === 'film.amount') this.ensureBase().then(() => this.draw(true));
       if (k === 'angle' && this.state.adjust.crop) this.state.adjust.crop = null;
@@ -777,7 +778,7 @@ class Editor {
       if (now - lastTap < 300) { apply(def, false); this.afterSlider(k); lastTap = 0; return; }
       lastTap = now;
       // even on the knob nothing moves until the finger has clearly gone sideways
-      d = { x: e.clientX, y: e.clientY, v: this.get(k), w: track.clientWidth, go: false, id: e.pointerId };
+      d = { x: e.clientX, y: e.clientY, v: this.get(k), w: track.clientWidth, go: false, id: e.pointerId }; haptic('prepare');
     });
     track.addEventListener('pointermove', e => {
       if (!d) return;

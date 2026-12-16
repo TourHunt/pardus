@@ -8,10 +8,10 @@ import { photos, blobURL } from './store.js';
 import { launch } from './brand/intro.js';
 import { drawLatent } from './brand/latent.js';
 import { renderRecord, needsRender } from './pipeline.js';
-import { Darkroom, choosePhotos } from './darkroom.js';
-import { Studio, chooseStart } from './studio.js';
+import { Darkroom } from './darkroom.js';
+import { Studio } from './studio.js';
 import { createCamera, ASPECTS, loadPublished } from './camera.js';
-import { $, native, nativeCall, sleep, frame, haptic, toast, actionSheet, saveToPhotos, share, fileName, when, sheetGestures, edgeSwipe, esc } from './ui.js';
+import { $, native, nativeCall, sleep, frame, haptic, detents, toast, actionSheet, saveToPhotos, share, fileName, when, sheetGestures, edgeSwipe, esc } from './ui.js';
 
 // ---------------------------------------------------------------- state
 const DEFAULTS = { ...FILM_DEFAULT, mode: 'photo', facing: 'environment', flash: 'off', night: false, aspect: '4:3', grid: false, level: true, autoSave: !!native, mirror: true, hq: false };
@@ -205,58 +205,64 @@ $('btn-nightmode').addEventListener('click', () => {
   hint(state.night ? 'Night mode: hold still while it gathers light' : 'Night mode off', 1800);
 });
 
-// ---------------------------------------------------------------- exposure: the dial, and the sun beside the focus square
-const dial = $('dial'), dialCanvas = dial.querySelector('canvas'), PX_PER_STOP = 56;
-function setEV(v, { quiet = false } = {}) {
-  v = Math.round(clamp(v, -3, 3) * 30) / 30;
+// ---------------------------------------------------------------- exposure: its own button and slider
+// The button sits at the corner of the picture; it opens a glass slider where the lens chips were. Drag anywhere on
+// it (relative, like the Camera app, so a finger never covers what it is changing): a notch every third of a stop,
+// a firmer one at zero, a knock at either end. Double-tap resets. Focus stays focus only.
+const dial = $('dial'), dialTrack = dial.querySelector('.ev-track'), dialCanvas = dial.querySelector('canvas');
+const evFeel = detents({ min: -3, max: 3, notches: 18, marks: [0] });
+function setEV(v) {
+  v = Math.round(clamp(v, -3, 3) * 10) / 10;
   if (v === state.ev) return;
-  state.ev = v; syncCamera();
-  showEV();
-  if (!quiet) hint(`Exposure ${evText(v)}`, 1500);
+  evFeel(v); state.ev = v; syncCamera(); showEV();
 }
-// the value is always on screen once it is not zero: in the exposure button, and next to the focus sun while dragging
 function showEV() {
-  const v = state.ev, on = Math.abs(v) >= 0.01, b = $('btn-ev');
+  const v = state.ev, on = Math.abs(v) >= 0.05, b = $('btn-ev');
   b.classList.toggle('has-ev', on); $('ev-val').textContent = on ? evText(v) : '';
   b.setAttribute('aria-label', on ? `Exposure ${evText(v)}` : 'Exposure');
-  $('ev-badge').hidden = true; $('focus-ev').textContent = evText(v);
+  $('ev-badge').hidden = true;
+  const p = (v + 3) / 6 * 100;
+  dial.style.setProperty('--p', p.toFixed(2) + '%');
+  dial.style.setProperty('--f0', Math.min(p, 50).toFixed(2) + '%'); dial.style.setProperty('--fw', Math.abs(p - 50).toFixed(2) + '%');
+  $('ev-read').textContent = on ? evText(v) : '0.0';
+  dial.setAttribute('aria-valuenow', String(v)); dial.setAttribute('aria-valuetext', evText(v));
 }
 function drawDial() {
-  const w = dial.clientWidth, h = dial.clientHeight; if (!w) return;
+  const w = dialTrack.clientWidth, h = dialTrack.clientHeight; if (!w) return;
   const dpr = Math.min(devicePixelRatio || 1, 3);
-  dialCanvas.width = w * dpr; dialCanvas.height = h * dpr;
+  dialCanvas.width = Math.round(w * dpr); dialCanvas.height = Math.round(h * dpr);
   const g = dialCanvas.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
-  g.font = '600 11px -apple-system, system-ui, sans-serif'; g.textAlign = 'center';
-  for (let s = -3; s <= 3 + 1e-6; s += 1 / 3) {
-    const x = w / 2 + (s - state.ev) * PX_PER_STOP; if (x < -10 || x > w + 10) continue;
-    const major = Math.abs(s - Math.round(s)) < 1e-6;
-    g.fillStyle = major ? 'rgba(245,243,239,.9)' : 'rgba(245,243,239,.35)';
-    g.fillRect(Math.round(x) - 0.5, h - (major ? 18 : 13), 1, major ? 12 : 7);
-    if (major) { const r = Math.round(s); g.fillText(r === 0 ? '0' : (r > 0 ? '+' : '−') + Math.abs(r), x, h - 25); }
+  for (let i = 0; i <= 18; i++) {
+    const x = Math.round(i / 18 * (w - 1)) + 0.5, major = i % 3 === 0, zero = i === 9;
+    const len = zero ? 12 : major ? 8 : 4;
+    g.fillStyle = zero ? 'rgba(245,243,239,.8)' : major ? 'rgba(245,243,239,.45)' : 'rgba(245,243,239,.22)';
+    g.fillRect(x - 0.5, (h - len) / 2, 1, len);
   }
 }
 function setEvOpen(open) {
-  cam.classList.toggle('ev-open', open); dial.hidden = !open;
+  if (open === cam.classList.contains('ev-open')) return;
+  cam.classList.toggle('ev-open', open);
   $('btn-ev').setAttribute('aria-expanded', String(open));
-  if (open) { drawDial(); hint(`Exposure ${evText(state.ev)}`, 1500); }
+  if (open) requestAnimationFrame(drawDial);
   refresh();
 }
 $('btn-ev').addEventListener('click', () => { setEvOpen(!cam.classList.contains('ev-open')); haptic('select'); });
-let drag = null;
-dial.addEventListener('pointerdown', e => { drag = { x: e.clientX, ev: state.ev }; dial.setPointerCapture(e.pointerId); });
-dial.addEventListener('pointermove', e => {
-  if (!drag) return;
-  const snapped = Math.round(clamp(drag.ev - (e.clientX - drag.x) / PX_PER_STOP, -3, 3) * 3) / 3;
-  if (snapped !== state.ev) { setEV(snapped); dial.setAttribute('aria-valuenow', String(snapped)); haptic('select'); }
-  drawDial();
-});
-dial.addEventListener('pointerup', () => { drag = null; save(); });
-dial.addEventListener('dblclick', () => { setEV(0); save(); drawDial(); });
-dial.addEventListener('keydown', e => {
-  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-  setEV(state.ev + (e.key === 'ArrowRight' ? 1 / 3 : -1 / 3)); save(); drawDial();
-});
-$('ev-badge').addEventListener('click', () => setEvOpen(true));
+{
+  let drag = null, lastDown = 0;
+  dial.addEventListener('pointerdown', e => {
+    const now = performance.now();
+    if (now - lastDown < 300) { lastDown = 0; setEV(0); save(); return; }       // double-tap: back to zero
+    lastDown = now; haptic('prepare');
+    drag = { x: e.clientX, ev: state.ev, w: dialTrack.clientWidth || 200 }; dial.setPointerCapture(e.pointerId); dial.classList.add('dragging');
+  });
+  dial.addEventListener('pointermove', e => { if (drag) setEV(drag.ev + (e.clientX - drag.x) / drag.w * 6); });
+  const end = () => { if (!drag) return; drag = null; dial.classList.remove('dragging'); save(); };
+  dial.addEventListener('pointerup', end); dial.addEventListener('pointercancel', end);
+  dial.addEventListener('keydown', e => {
+    const d = e.key === 'ArrowRight' || e.key === 'ArrowUp' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? -1 : 0; if (!d) return;
+    e.preventDefault(); setEV(state.ev + d * (e.shiftKey ? 1 / 3 : 0.1)); save();
+  });
+}
 
 // ---------------------------------------------------------------- aspect ratio
 // one tap steps through the three, like the Camera app's capsule; the picture reshapes in place
@@ -274,12 +280,31 @@ let zoomSend = null;
 function setZoom(z, { animated = false } = {}) {
   z = clamp(Math.round(z * 100) / 100, caps.minZoom, caps.maxZoom);
   if (z === Z) return;
-  for (const l of caps.zooms) if ((Z - l) * (z - l) < 0 || (z === l && Z !== l)) { haptic('select'); break; }
+  zoomFeel(Z, z, animated);
   Z = z; renderZooms(); if (wheel.active) drawWheel();
   if (!camera?.live) return;
   if (animated) { camera.zoom(z, true); return; }
   if (!zoomSend) requestAnimationFrame(() => { const v = zoomSend; zoomSend = null; camera.zoom(v, false); });
   zoomSend = z;
+}
+// The wheel's ticks, felt: a fine notch for every tick on the dial, a firm detent at each lens, a knock at either end.
+// A tap on a lens chip glides there, so it gets the one detent of arriving rather than a run of notches.
+const zStep = z => (z < 1 ? 0.025 : z < 2 ? 0.05 : z < 5 ? 0.1 : 0.25);
+let zTicks = null;
+function zoomTick(z) {
+  if (!zTicks || zTicks.min !== caps.minZoom || zTicks.max !== caps.maxZoom) {
+    const list = []; for (let t = caps.minZoom; t <= caps.maxZoom + 1e-6; t += zStep(t)) list.push(t);
+    zTicks = { min: caps.minZoom, max: caps.maxZoom, list };
+  }
+  let lo = 0, hi = zTicks.list.length; while (lo < hi) { const m = (lo + hi) >> 1; if (zTicks.list[m] <= z + 1e-6) lo = m + 1; else hi = m; }
+  return lo;
+}
+function zoomFeel(from, to, animated) {
+  if (animated) { haptic('detent'); return; }
+  const end = to <= caps.minZoom || to >= caps.maxZoom;
+  if (end && !(from <= caps.minZoom || from >= caps.maxZoom)) haptic('edge');
+  else if (caps.zooms.some(l => (from - l) * (to - l) < 0 || (to === l && from !== l))) haptic('detent');
+  else if (zoomTick(from) !== zoomTick(to)) haptic('tick');
 }
 function renderZooms() {
   const box = $('zooms'), lenses = caps.zooms;
@@ -319,9 +344,8 @@ function drawWheel() {
   g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.fillStyle = 'rgba(0,0,0,.42)'; g.fill();
   // ticks: a fine scale with longer marks at the lenses
   const lenses = caps.zooms.length ? caps.zooms : [1];
-  const step = z => (z < 1 ? 0.025 : z < 2 ? 0.05 : z < 5 ? 0.1 : 0.25);
   g.lineCap = 'round';
-  for (let z = caps.minZoom; z <= caps.maxZoom + 1e-6; z += step(z)) {
+  for (let z = caps.minZoom; z <= caps.maxZoom + 1e-6; z += zStep(z)) {
     const a = ang(z); if (Math.abs(a) > 1.35) continue;
     const major = lenses.some(l => Math.abs(l - z) < 1e-3), len = major ? 15 : 7;
     const fade = 1 - Math.max(0, Math.abs(a) - 0.9) / 0.45;
@@ -345,7 +369,7 @@ function drawWheel() {
 (() => {   // drag across the chips (or hold them) to bring up the wheel
   const box = $('zooms'); let p = null, hold = 0;
   box.addEventListener('pointerdown', e => {
-    p = { x: e.clientX, z: Z }; wheel.dragged = false; box.setPointerCapture(e.pointerId);
+    p = { x: e.clientX, z: Z }; wheel.dragged = false; box.setPointerCapture(e.pointerId); haptic('prepare');
     hold = setTimeout(() => { if (p) { wheel.dragged = true; showWheel(true); haptic('light'); } }, 380);
   });
   box.addEventListener('pointermove', e => {
@@ -357,17 +381,16 @@ function drawWheel() {
   box.addEventListener('pointerup', end); box.addEventListener('pointercancel', end);
 })();
 
-// ---------------------------------------------------------------- the viewfinder: tap to focus, drag the sun, pinch, swipe modes
+// ---------------------------------------------------------------- the viewfinder: tap to focus, hold to lock, pinch, swipe modes
 const focus = { el: $('focus'), t: 0, shown: 0, locked: false };
 function showFocusAt(x, y, lock = false) {
   const el = focus.el; clearTimeout(focus.t);
-  el.style.left = x + 'px'; el.style.top = y + 'px'; el.style.setProperty('--sun', '0px');
-  el.classList.remove('on', 'dim', 'ev'); void el.offsetWidth; el.classList.add('on'); el.classList.toggle('locked', lock);
+  el.style.left = x + 'px'; el.style.top = y + 'px';
+  el.classList.remove('on', 'dim'); void el.offsetWidth; el.classList.add('on'); el.classList.toggle('locked', lock);
   focus.shown = performance.now(); focus.locked = lock; $('lock-badge').hidden = !lock;
   focus.t = setTimeout(() => { el.classList.add('dim'); if (!lock) focus.t = setTimeout(hideFocus, 3500); }, 1300);
 }
-function hideFocus() { clearTimeout(focus.t); focus.el.classList.remove('on', 'dim', 'ev', 'locked'); focus.locked = false; $('lock-badge').hidden = true; }
-const focusLive = () => focus.locked || performance.now() - focus.shown < 5000;
+function hideFocus() { clearTimeout(focus.t); focus.el.classList.remove('on', 'dim', 'locked'); focus.locked = false; $('lock-badge').hidden = true; }
 function focusAt(cx, cy, lock = false) {
   const r = vfbox.getBoundingClientRect(), x = cx - r.left, y = cy - r.top;
   showFocusAt(x, y, lock); haptic(lock ? 'medium' : 'light');
@@ -378,12 +401,12 @@ function focusAt(cx, cy, lock = false) {
   const ptrs = new Map(); let g = null, lp = 0;
   const dist = () => { const [a, b] = [...ptrs.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
   vfbox.addEventListener('pointerdown', e => {
-    if (e.target.closest('button, .zooms, .gate-msg')) return;
+    if (e.target.closest('button, .zooms, .ev-slider, .gate-msg')) return;
     ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); vfbox.setPointerCapture(e.pointerId);
     clearTimeout(lp);
     if (ptrs.size === 2) { g = { type: 'pinch', d0: dist(), z0: Z }; if (!gest) showWheel(true); return; }
     if (ptrs.size > 2) return;
-    g = { type: 'pending', x0: e.clientX, y0: e.clientY, ev0: state.ev };
+    g = { type: 'pending', x0: e.clientX, y0: e.clientY };
     lp = setTimeout(() => { if (g?.type === 'pending') { g.type = 'locked'; focusAt(g.x0, g.y0, true); } }, 600);
   });
   vfbox.addEventListener('pointermove', e => {
@@ -393,13 +416,7 @@ function focusAt(cx, cy, lock = false) {
     const dx = e.clientX - g.x0, dy = e.clientY - g.y0;
     if (g.type === 'pending' && Math.hypot(dx, dy) > 10) {
       clearTimeout(lp);
-      g.type = Math.abs(dx) > Math.abs(dy) ? 'swipe' : focusLive() ? 'ev' : 'none';
-      if (g.type === 'ev') { g.y0 = e.clientY; g.ev0 = state.ev; clearTimeout(focus.t); focus.el.classList.remove('dim'); focus.el.classList.add('ev'); }
-    }
-    if (g.type === 'ev') {
-      const v = g.ev0 - (e.clientY - g.y0) / 90;
-      const before = Math.round(state.ev * 3); setEV(v, { quiet: true }); if (Math.round(state.ev * 3) !== before) haptic('select');
-      focus.el.style.setProperty('--sun', clamp(-(state.ev - g.ev0) * 30, -44, 44).toFixed(1) + 'px');
+      g.type = Math.abs(dx) > Math.abs(dy) ? 'swipe' : 'none';
     }
   });
   const end = e => {
@@ -413,8 +430,6 @@ function focusAt(cx, cy, lock = false) {
     else if (g.type === 'swipe' && Math.abs(dx) > 50 && Math.abs(dy) < Math.abs(dx) * 0.7) {
       const i = MODES.indexOf(state.mode) + (dx < 0 ? 1 : -1);
       if (i >= 0 && i < MODES.length) goMode(MODES[i]);
-    } else if (g.type === 'ev') {
-      save(); focus.t = setTimeout(() => { focus.el.classList.add('dim'); focus.el.classList.remove('ev'); if (!focus.locked) focus.t = setTimeout(hideFocus, 3500); }, 1200);
     }
     g = null;
   };
@@ -527,13 +542,6 @@ tabbar.querySelectorAll('[data-tab-to]').forEach(b => b.addEventListener('click'
 async function openStudio(ids) {
   if (!studio) {
     studio = new Studio({ el: $('screen-studio'), backLabel: 'Camera', onBack: () => closeScreens() });
-    // As in Scrl, a new post starts with the photos: pick them (from Pardus or the iPhone), then arrange them.
-    const blank = studio.newPost.bind(studio);
-    studio.newPost = async (ids = []) => {
-      if (!ids.length) { const picked = await choosePhotos({ title: 'New Post', action: 'Next' }); if (picked == null) return; ids = picked; }
-      const start = await chooseStart(ids.length); if (!start) return;
-      return blank(ids, start);
-    };
   }
   if (screen !== $('screen-darkroom')) openScreen('darkroom');
   swapIn($('screen-studio'), true); setTab('studio'); showTabs(true);

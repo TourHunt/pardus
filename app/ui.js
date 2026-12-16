@@ -7,7 +7,45 @@ export const frame = () => new Promise(r => requestAnimationFrame(() => r()));
 export const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 export const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-export function haptic(style = 'light') { if (native) nativeCall({ cmd: 'haptic', style }).catch(() => {}); }
+// Haptics. Feels, lightest first: tick (a fine notch) · select · detent (a landmark: zero, a lens) · edge (end of
+// travel) · light · soft · medium · rigid · heavy · success · warning · error. 'prepare' warms the engine at the
+// start of a gesture so the first notch is not late. Ticks are capped to one per 28 ms: faster than that they
+// blur into a buzz instead of reading as separate notches.
+let lastTick = 0;
+export function haptic(style = 'light') {
+  if (!native) return;
+  if (style === 'tick') { const t = performance.now(); if (t - lastTick < 28) return; lastTick = t; }
+  nativeCall({ cmd: 'haptic', style }).catch(() => {});
+}
+/** Haptic notches for any continuous control. Returns a function to call with every new value: a tick per notch
+ *  crossed, a firmer detent on passing a mark (the default, zero, a lens), and one knock on reaching either end. */
+export function detents({ min, max, notches = 24, marks = [] }) {
+  const span = (max - min) / notches; let lv = null, ln = 0;
+  return v => {
+    const n = Math.round((v - min) / span);
+    if (lv === null || v === lv) { lv = v; ln = n; return; }
+    const atEnd = (v <= min || v >= max) && !(lv <= min || lv >= max);
+    const mark = marks.some(m => (lv < m && v >= m) || (lv > m && v <= m));
+    if (atEnd) haptic('edge'); else if (mark) haptic('detent'); else if (n !== ln) haptic('tick');
+    lv = v; ln = n;
+  };
+}
+// every native range input gets notches for free: warm on touch, tick as it moves
+{
+  const feel = new WeakMap();
+  document.addEventListener('pointerdown', e => { if (e.target.matches?.('input[type=range]')) haptic('prepare'); }, true);
+  document.addEventListener('input', e => {
+    const r = e.target; if (!r.matches?.('input[type=range]')) return;
+    let f = feel.get(r);
+    if (!f) {
+      const min = +r.min || 0, max = r.max === '' ? 100 : +r.max, steps = r.step && r.step !== 'any' ? (max - min) / +r.step : 24;
+      const def = r.dataset.default != null ? +r.dataset.default : (min < 0 && max > 0 ? 0 : null);
+      f = detents({ min, max, notches: Math.max(2, Math.min(24, Math.round(steps))), marks: def == null ? [] : [def] });
+      f(+(r.getAttribute('value') ?? r.value)); feel.set(r, f);
+    }
+    f(+r.value);
+  }, true);
+}
 
 let toastT = 0;
 export function toast(text, ms = 2200) {
@@ -15,13 +53,15 @@ export function toast(text, ms = 2200) {
   clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), ms);
 }
 
-/** iOS-style action sheet. Resolves with the chosen action's value, or null on Cancel. */
+/** iOS-style action sheet. Resolves with the chosen action's value, or null on Cancel. Sheets can chain (a
+ *  confirm opened from a choice): each close only tears down its own sheet, never one opened after it. */
+let sheetSeq = 0;
 export function actionSheet({ title = '', message = '', actions = [] }) {
-  const el = $('action-sheet');
+  const el = $('action-sheet'), seq = ++sheetSeq;
   el.innerHTML = `<div class="as-box"><div class="as-group">${title || message ? `<div class="as-head">${title ? `<b>${esc(title)}</b>` : ''}${esc(message)}</div>` : ''}${actions.map((a, i) => `<button data-i="${i}" class="${a.destructive ? 'destructive' : ''}">${esc(a.label)}</button>`).join('')}</div><div class="as-group cancel"><button data-i="-1">Cancel</button></div></div>`;
   el.hidden = false; requestAnimationFrame(() => el.classList.add('on'));
   return new Promise(res => {
-    const done = v => { el.classList.remove('on'); setTimeout(() => { el.hidden = true; el.innerHTML = ''; }, 260); el.onclick = null; res(v); };
+    const done = v => { el.onclick = null; haptic(v == null ? 'light' : 'select'); el.classList.remove('on'); setTimeout(() => { if (seq === sheetSeq) { el.hidden = true; el.innerHTML = ''; } }, 260); res(v); };
     el.onclick = e => {
       const b = e.target.closest('button');
       if (!b) { if (e.target === el) done(null); return; }

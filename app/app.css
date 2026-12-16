@@ -121,10 +121,6 @@ html.native-cam .backdrop { display: none; }
 @keyframes aspect-pop { 40% { color: var(--amber); transform: scale(1.08); } }
 .cam[data-mode="film"] .aspect-btn { opacity: 0; pointer-events: none; }
 /* exposure button shows the value itself once it is not zero */
-.tb .ev-val { display: none; font-size: 12px; font-weight: 700; letter-spacing: -.01em; }
-.tb.has-ev { color: var(--amber); }
-.tb.has-ev .i { display: none; }
-.tb.has-ev .ev-val { display: block; }
 .tb.auto::after { content: 'A'; position: absolute; right: 3px; bottom: 4px; font: 700 9px/1 var(--sans); }
 
 .viewfinder { position: absolute; left: var(--vf-left, 0); top: var(--vf-top, 60px); width: var(--vf-w, 100%); height: var(--vf-h, 70%); background: #0b0b0b; overflow: hidden; transform-origin: 50% 0; transition: transform .45s var(--sheet), border-radius .45s var(--sheet), width .32s var(--ease), height .32s var(--ease), left .32s var(--ease), top .32s var(--ease); touch-action: none; }
@@ -186,11 +182,7 @@ html.native-cam .backdrop { display: none; }
 .film-pill span::before { content: '·'; margin-right: 7px; color: var(--ink3); }
 .film-pill .i { width: 16px; height: 16px; color: var(--ink2); stroke-width: 2; }
 .film-pill:active { transform: scale(.96); }
-.cam:not([data-mode="film"]) .film-pill, .cam.ev-open .film-pill { opacity: 0; pointer-events: none; }
-.cam.ev-open .zooms { opacity: 0; pointer-events: none; }
-.dial { position: absolute; inset: 0 -30px; height: 44px; touch-action: none; cursor: ew-resize; -webkit-mask: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent); mask: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent); }
-.dial canvas { width: 100%; height: 100%; display: block; }
-.dial::after { content: ''; position: absolute; left: 50%; bottom: 3px; width: 2px; height: 20px; margin-left: -1px; border-radius: 1px; background: var(--amber); }
+.cam:not([data-mode="film"]) .film-pill { opacity: 0; pointer-events: none; }
 
 .shutter { position: absolute; left: 50%; top: var(--shutter-c); width: 78px; height: 78px; margin: -39px 0 0 -39px; border-radius: 50%; display: grid; place-items: center; z-index: 4; }
 .shutter::before { content: ''; position: absolute; inset: 0; border-radius: 50%; border: 4px solid #fff; }
@@ -245,11 +237,6 @@ html.native-cam .cam.cam-off .viewfinder { background: #0b0b0b; }
 .focus .box::before, .focus .box::after { content: ''; position: absolute; background: var(--amber); }
 .focus .box::before { left: 50%; top: 0; width: 1.5px; height: 6px; margin-left: -.75px; box-shadow: 0 64px 0 var(--amber); }
 .focus .box::after { top: 50%; left: 0; height: 1.5px; width: 6px; margin-top: -.75px; box-shadow: 64px 0 0 var(--amber); }
-.focus .sun { position: absolute; left: calc(100% + 10px); top: 50%; width: 22px; height: 22px; margin-top: -11px; color: var(--amber); transform: translateY(var(--sun, 0px)); }
-.focus .sun::before, .focus .sun::after { content: ''; position: absolute; left: 50%; width: 1px; background: var(--amber); opacity: 0; transition: opacity .2s; }
-.focus .sun::before { bottom: calc(100% + 3px); height: 44px; } .focus .sun::after { top: calc(100% + 3px); height: 44px; }
-.focus.ev .sun::before, .focus.ev .sun::after { opacity: .8; }
-.focus .sun .i { width: 22px; height: 22px; stroke-width: 1.8; }
 .focus.on { opacity: 1; animation: focusIn .32s var(--ease); }
 .focus.dim { opacity: .5; transition: opacity .6s; }
 .focus.locked .box { border-width: 2px; }
@@ -259,16 +246,16 @@ html.native-cam .cam.cam-off .viewfinder { background: #0b0b0b; }
 /* level (like the iPhone camera): held up, two fixed ends and a middle that follows the horizon; they join and
    turn amber when straight. Pointed down, a floating crosshair settles onto a fixed one. */
 .level { position: absolute; left: 50%; top: 50%; width: 0; height: 0; z-index: 2; pointer-events: none; transform: rotate(var(--base, 0deg)); transition: opacity .2s, transform .3s var(--ease); }
-.level i { position: absolute; display: block; background: rgba(255, 255, 255, .9); box-shadow: 0 0 2px rgba(0, 0, 0, .45); transition: background-color .12s, opacity .2s, width .18s var(--ease), left .18s var(--ease), right .18s var(--ease); }
-.level .l, .level .r, .level .m { top: -.75px; height: 1.5px; border-radius: 1px; }
-.level .l { left: -96px; width: 34px; } .level .r { left: 62px; width: 34px; }   /* gaps either side of the middle */
-.level .m { left: -42px; width: 84px; transform: rotate(var(--roll, 0deg)); }
-.level.flat .l { width: 54px; } .level.flat .r { left: 42px; width: 54px; }
-.level.flat .l, .level.flat .r, .level.flat .m { background: var(--amber); }
-.level .c, .level .f { left: -12px; top: -12px; width: 24px; height: 24px; background: none; box-shadow: none; opacity: 0; }
-.level .c::before, .level .c::after, .level .f::before, .level .f::after { content: ''; position: absolute; background: rgba(255, 255, 255, .9); box-shadow: 0 0 2px rgba(0, 0, 0, .45); transition: background-color .12s; }
-.level .c::before, .level .f::before { left: 0; right: 0; top: 11.25px; height: 1.5px; }
-.level .c::after, .level .f::after { top: 0; bottom: 0; left: 11.25px; width: 1.5px; }
+.level i { position: absolute; display: block; background: rgba(255, 255, 255, .55); box-shadow: 0 0 1px rgba(0, 0, 0, .3); transition: background-color .12s, opacity .2s, width .18s var(--ease), left .18s var(--ease), right .18s var(--ease); }
+.level .l, .level .r, .level .m { top: -.5px; height: 1px; border-radius: 1px; }
+.level .l { left: -78px; width: 24px; } .level .r { left: 54px; width: 24px; }   /* gaps either side of the middle */
+.level .m { left: -36px; width: 72px; transform: rotate(var(--roll, 0deg)); }
+.level.flat .l { width: 42px; } .level.flat .r { left: 36px; width: 42px; }
+.level.flat .l, .level.flat .r, .level.flat .m { background: rgba(242, 162, 58, .9); }
+.level .c, .level .f { left: -9px; top: -9px; width: 18px; height: 18px; background: none; box-shadow: none; opacity: 0; }
+.level .c::before, .level .c::after, .level .f::before, .level .f::after { content: ''; position: absolute; background: rgba(255, 255, 255, .55); box-shadow: 0 0 1px rgba(0, 0, 0, .3); transition: background-color .12s; }
+.level .c::before, .level .f::before { left: 0; right: 0; top: 8.5px; height: 1px; }
+.level .c::after, .level .f::after { top: 0; bottom: 0; left: 8.5px; width: 1px; }
 .level .f { transform: translate(var(--dx, 0px), var(--dy, 0px)); }
 .level .f::before, .level .f::after { background: var(--amber); }
 .level[data-mode="down"] .l, .level[data-mode="down"] .r, .level[data-mode="down"] .m { opacity: 0; }
@@ -287,6 +274,31 @@ html.native-cam .cam.cam-off .viewfinder { background: #0b0b0b; }
 .zooms { align-items: center; gap: 4px; padding: 3px; border-radius: 22px; background: rgba(0, 0, 0, .28); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); touch-action: none; transition: opacity .2s; }
 .zooms button { width: 32px; height: 32px; font-size: 11px; background: rgba(28, 28, 30, .55); position: relative; transition: transform .14s var(--ease), width .22s var(--ease), height .22s var(--ease), color .2s; }
 .zooms button::before { content: ''; position: absolute; inset: -6px -2px; }
+
+/* exposure: its own round glass button at the corner of the picture, and the slider it opens where the lens chips sit */
+.ev-btn { position: absolute; right: 12px; bottom: 3px; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; color: var(--ink); background: rgba(28, 28, 30, .55); -webkit-backdrop-filter: blur(14px) saturate(1.4); backdrop-filter: blur(14px) saturate(1.4); box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .14); pointer-events: auto; touch-action: manipulation; transition: transform .16s var(--ease), background-color .2s, color .2s, opacity .2s; }
+.ev-btn::before { content: ''; position: absolute; inset: -6px; }
+.ev-btn .i { width: 20px; height: 20px; }
+.ev-btn .ev-val { display: none; font-size: 11px; font-weight: 700; letter-spacing: -.02em; }
+.ev-btn.has-ev { color: var(--amber); }
+.ev-btn.has-ev .i { display: none; }
+.ev-btn.has-ev .ev-val { display: block; }
+.ev-btn[aria-expanded="true"] { background: rgba(242, 162, 58, .2); color: var(--amber); }
+.ev-btn[aria-expanded="true"] .i { display: block; }
+.ev-btn[aria-expanded="true"] .ev-val { display: none; }
+.ev-btn:active { transform: scale(.9); }
+.cam:not([data-mode="photo"]) .ev-btn { opacity: 0; pointer-events: none; }
+.ev-slider { position: absolute; left: 0; right: 0; bottom: 0; margin: 0 auto; width: min(300px, calc(100% - 128px)); height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 14px 0 13px; border-radius: 22px; background: rgba(28, 28, 30, .55); -webkit-backdrop-filter: blur(16px) saturate(1.4); backdrop-filter: blur(16px) saturate(1.4); box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .14); touch-action: none; cursor: ew-resize; pointer-events: none; opacity: 0; transform: scale(.94); transition: opacity .2s var(--ease), transform .3s var(--ease); }
+.cam.ev-open .ev-slider { opacity: 1; transform: none; pointer-events: auto; }
+.ev-slider > .i { width: 16px; height: 16px; flex: none; color: rgba(245, 243, 239, .7); }
+.ev-track { position: relative; flex: 1; height: 100%; }
+.ev-track canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ev-fill { position: absolute; top: 50%; height: 2px; margin-top: -1px; left: var(--f0, 50%); width: var(--fw, 0%); border-radius: 1px; background: var(--amber); }
+.ev-knob { position: absolute; top: 50%; left: var(--p, 50%); width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; background: #f5f3ef; box-shadow: 0 1px 4px rgba(0, 0, 0, .35); transition: transform .18s var(--ease); }
+.ev-slider.dragging .ev-knob { transform: scale(1.2); }
+.ev-read { flex: none; width: 32px; text-align: right; font-size: 12px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
+.zooms { transition: opacity .2s var(--ease), transform .3s var(--ease); }
+.cam.ev-open .zooms { opacity: 0; transform: scale(.94); pointer-events: none; }
 .zooms button[aria-pressed="true"] { width: 38px; height: 38px; font-size: 12px; color: var(--amber); }
 .cam.wheeling .zooms { opacity: 0; }
 .zoom-wheel { position: absolute; left: 0; right: 0; bottom: 0; height: 150px; z-index: 4; pointer-events: none; opacity: 0; transform: translateY(24px); transition: opacity .22s var(--ease), transform .35s var(--ease); }
@@ -630,7 +642,6 @@ body.tabs .screen .scroll { padding-bottom: calc(var(--sb) + 84px); }
 .screen.tab-swap { transition: none; box-shadow: none; }
 /* photo: the exposure scale sits inside the bottom of the picture (where the zoom buttons were), on a soft shade */
 .cam:not([data-mode="film"]) .ctl-row { top: calc(var(--vf-top) + var(--vf-h) - 54px); }
-.cam:not([data-mode="film"]).ev-open .ctl-row::before { content: ''; position: absolute; inset: -6px -30px; background: linear-gradient(transparent, rgba(0, 0, 0, .35)); pointer-events: none; }
 /* filters: the suggested ones are marked, and set apart from the rest by a hairline */
 .strip button { position: relative; }
 .strip .pick { position: absolute; top: 5px; right: 5px; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 11px; color: var(--amber-ink); background: var(--amber); box-shadow: 0 1px 3px rgba(0, 0, 0, .35); }

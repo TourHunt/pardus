@@ -38,7 +38,8 @@ enum PardusError: LocalizedError {
 ///   pick        → `{limit}` the system photo picker → `{items: [{url, name, w, h}]}`
 ///   saveVideo   → `{data: base64, ext: mp4|mov}` added to the photo library
 ///   motion.start / motion.stop → gravity for the level, as `motion` events `{x, y, z}` (in g, device axes) at 30 Hz
-///   haptic      → `{style}`: light, medium, rigid, select or success
+///   haptic      → `{style}`: select, tick, detent, edge, soft, light, medium, heavy, rigid, success, warning,
+///                 error, or prepare (warm the engine before a gesture)
 ///   save        → `{data: base64 JPEG}` added to the photo library
 ///   moon / stars → opens the native sky screens; resolves `{url}` if the user chose to develop the result
 /// Behind the page: while the preview is visible (cam.layout visible: true) a full-screen backdrop shows the live
@@ -51,6 +52,15 @@ final class Bridge: NSObject, ObservableObject, WKScriptMessageHandlerWithReply,
     private var skyReply: ((Any?, String?) -> Void)?
     let camera = CameraEngine()
     private let motion = CMMotionManager()
+    // haptics: one generator per feel, kept alive and re-prepared after each use so the Taptic Engine is warm
+    // (a new generator per call adds latency that makes slider detents feel late)
+    private lazy var hSelect = UISelectionFeedbackGenerator()
+    private lazy var hNotify = UINotificationFeedbackGenerator()
+    private lazy var hImpact: [UIImpactFeedbackGenerator.FeedbackStyle: UIImpactFeedbackGenerator] = [:]
+    private func impact(_ style: UIImpactFeedbackGenerator.FeedbackStyle, _ intensity: CGFloat = 1) {
+        let g = hImpact[style] ?? { let n = UIImpactFeedbackGenerator(style: style); hImpact[style] = n; return n }()
+        g.impactOccurred(intensity: intensity); g.prepare()
+    }
 
     override init() {
         super.init()
@@ -186,15 +196,23 @@ final class Bridge: NSObject, ObservableObject, WKScriptMessageHandlerWithReply,
             motion.stopDeviceMotionUpdates()
             replyHandler(["ok": true], nil)
         case "haptic":
-            // "light" | "medium" | "rigid" | "select" | "success"
+            // select | tick | detent | edge | soft | light | medium | heavy | rigid | success | warning | error | prepare
             let style = body["style"] as? String ?? "light"
-            DispatchQueue.main.async {
+            DispatchQueue.main.async { [self] in
                 switch style {
-                case "select": UISelectionFeedbackGenerator().selectionChanged()
-                case "success": UINotificationFeedbackGenerator().notificationOccurred(.success)
-                case "medium": UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                case "rigid": UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
-                default: UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                case "prepare": hSelect.prepare(); hImpact.values.forEach { $0.prepare() }
+                case "select": hSelect.selectionChanged(); hSelect.prepare()
+                case "tick": impact(.rigid, 0.45)                 // a fine detent: zoom steps, slider notches
+                case "detent": impact(.rigid, 0.8)                // a landmark: a lens stop, zero on a slider
+                case "edge": impact(.medium, 0.9)                 // the end of travel
+                case "soft": impact(.soft, 0.7)
+                case "success": hNotify.notificationOccurred(.success); hNotify.prepare()
+                case "warning": hNotify.notificationOccurred(.warning); hNotify.prepare()
+                case "error": hNotify.notificationOccurred(.error); hNotify.prepare()
+                case "medium": impact(.medium)
+                case "heavy": impact(.heavy)
+                case "rigid": impact(.rigid)
+                default: impact(.light)
                 }
             }
             replyHandler(["ok": true], nil)
