@@ -291,18 +291,15 @@ function setZoom(z, { animated = false } = {}) {
 // A tap on a lens chip glides there, so it gets the one detent of arriving rather than a run of notches.
 // Like the Camera app, the notches are exponential: evenly spaced on the dial, each one the same zoom *ratio*
 // (about 16 to a doubling), with every lens landing exactly on a notch.
-const NOTCHES_PER_DOUBLING = 16;
+// Notches every 0.1×, as on the Camera app: on a logarithmic dial they crowd together as the zoom climbs to 10×.
+const NOTCH = 0.1;
 let zTicks = null;
 function wheelTicks() {
   const lenses = caps.zooms || [], key = caps.minZoom + '|' + caps.maxZoom + '|' + lenses.join(',');
   if (zTicks?.key === key) return zTicks.list;
-  const anchors = [...new Set([caps.minZoom, ...lenses.filter(l => l > caps.minZoom && l < caps.maxZoom), caps.maxZoom])].sort((a, b) => a - b);
-  const list = [];
-  for (let i = 0; i < anchors.length - 1; i++) {
-    const a = anchors[i], b = anchors[i + 1], n = Math.max(1, Math.round(Math.log2(b / a) * NOTCHES_PER_DOUBLING));
-    for (let k = 0; k < n; k++) list.push(a * Math.pow(b / a, k / n));
-  }
-  list.push(caps.maxZoom);
+  const set = new Set([caps.minZoom, caps.maxZoom, ...lenses.filter(l => l > caps.minZoom && l < caps.maxZoom)].map(v => Math.round(v * 100) / 100));
+  for (let k = Math.ceil(caps.minZoom / NOTCH); k * NOTCH < caps.maxZoom - 1e-6; k++) set.add(Math.round(k * NOTCH * 100) / 100);
+  const list = [...set].sort((a, b) => a - b);
   zTicks = { key, list };
   return list;
 }
@@ -362,9 +359,9 @@ function drawWheel() {
   g.lineCap = 'round';
   for (const z of wheelTicks()) {
     const a = ang(z); if (Math.abs(a) > 1.35) continue;
-    const major = lenses.some(l => Math.abs(l - z) < 1e-3), len = major ? 15 : 7;
+    const major = lenses.some(l => Math.abs(l - z) < 1e-3), whole = Math.abs(z - Math.round(z)) < 1e-3, len = major ? 15 : whole ? 10 : 7;
     const fade = 1 - Math.max(0, Math.abs(a) - 0.9) / 0.45;
-    g.strokeStyle = `rgba(255,255,255,${((major ? 0.95 : 0.42) * fade).toFixed(3)})`; g.lineWidth = major ? 1.8 : 1;
+    g.strokeStyle = `rgba(255,255,255,${((major ? 0.95 : whole ? 0.6 : 0.38) * fade).toFixed(3)})`; g.lineWidth = major ? 1.8 : whole ? 1.2 : 0.9;
     const [x0, y0] = at(a, R - 4), [x1, y1] = at(a, R - 4 - len);
     g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
   }

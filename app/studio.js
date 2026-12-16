@@ -394,7 +394,8 @@ export class Studio {
     this.textEl = el.querySelector('[data-text]'); this.prevEl = el.querySelector('[data-prev]');
     this.sheetEl = el.querySelector('[data-sheet]'); this.sscrim = el.querySelector('[data-sscrim]');
     // edge swipe: the editor slides off to the project list; the list slides off to wherever Projects came from
-    edgeSwipe(this.ed, () => { if (!this.drawMode) this.closeEditor(); });
+    // only from the first page: further along, a swipe from the left edge means "previous page"
+    edgeSwipe(this.ed, () => { if (!this.drawMode) this.closeEditor(); }, () => !this.stage || this.stage.scrollLeft < 4);
     edgeSwipe(el, () => { if (!this.editing) this.onBack(); });
     for (const o of [this.ed, this.pickEl, this.textEl, this.prevEl, this.sheetEl]) o.addEventListener('touchstart', e => e.stopPropagation(), { passive: true });
     this.scrim.addEventListener('click', () => this.closePick(null));
@@ -626,7 +627,7 @@ export class Studio {
       <header class="pj-top">
         <button class="pj-round" data-a="close" aria-label="Back to Projects">${ic('i-chev-left')}</button>
         <div class="pj-hist"><button class="pj-round ghost" data-a="undo" aria-label="Undo">${ic('i-undo')}</button><button class="pj-round ghost" data-a="redo" aria-label="Redo">${ic('i-redo')}</button></div>
-        <div class="pj-right"><button class="pj-round" data-a="more" aria-label="Project options">${ic('i-more')}</button><button class="pj-round" data-a="preview" aria-label="Preview">${ic('i-play')}</button><button class="pj-export" data-a="export">Export</button></div>
+        <div class="pj-right"><button class="pj-round" data-a="more" aria-label="Project options">${ic('i-more')}</button><button class="pj-export" data-a="export">Export</button></div>
       </header>
       <div class="st-stage" data-stage><div class="st-track" data-track></div></div>
       <div class="pj-hint" data-hint aria-live="polite"></div>
@@ -638,7 +639,7 @@ export class Studio {
     this.trayEl = this.ed.querySelector('[data-tray]'); this.bottom = this.ed.querySelector('[data-bottom]');
     const act = {
       close: () => this.closeEditor(), undo: () => this.undo(), redo: () => this.redo(),
-      more: () => this.postMenu(this.rec.id, true), export: () => this.exportMenu(), preview: () => this.preview(),
+      more: () => this.postMenu(this.rec.id, true), export: () => this.exportMenu(),
     };
     this.ed.querySelectorAll('.pj-top [data-a]').forEach(b => b.addEventListener('click', () => act[b.dataset.a]?.()));
     this.stage.addEventListener('scroll', () => { this.trackCurrent(); this.requestDraw(); this.placePill(); }, { passive: true });
@@ -1682,25 +1683,6 @@ export class Studio {
     this.picked = o.mode === 'replace' ? [] : [...keep, ...added];
     if (o.mode === 'replace') return this.closePick([added[0]]);
     this.pickUpdate();
-  }
-
-  // ------------------------------------------------------------------ preview
-  async preview() {
-    const d = this.doc, p = this.prevEl, H = hOf(d), vw = Math.min(innerWidth, 520), dpr = this.dpr;
-    const n = d.slides;
-    p.innerHTML = `<div class="st-pbar"><button class="round ghost" data-x aria-label="Close preview">${ic('i-close')}</button><span class="num" data-pc>1 of ${n}</span><span></span></div>
-      <div class="st-pwrap"><div class="st-pscroll" data-ps>${Array.from({ length: n }, () => `<div class="st-pslide"><canvas width="${Math.round(vw * dpr)}" height="${Math.round(vw * H * dpr)}" style="width:${vw}px;height:${vw * H}px"></canvas></div>`).join('')}</div></div>
-      <div class="st-dots" aria-hidden="true">${n > 1 ? Array.from({ length: n }, (_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('') : ''}</div>
-      <p class="st-pnote">${n > 1 ? 'Swipe through as people will see it.' : isStory(d) ? 'As it will look as a story.' : 'As it will look in the feed.'}</p>`;
-    p.hidden = false; requestAnimationFrame(() => p.classList.add('on'));
-    const cs = [...p.querySelectorAll('canvas')];
-    cs.forEach((c, s) => drawDoc(c.getContext('2d'), d, { x0: s, k: c.width, img: pid => this.imgOf(pid) }));
-    const sc = p.querySelector('[data-ps]'), dots = [...p.querySelectorAll('.st-dots i')], pc = p.querySelector('[data-pc]');
-    sc.scrollLeft = this.cur * sc.clientWidth;
-    let last = -1;
-    const sync = () => { const i = clamp(Math.round(sc.scrollLeft / sc.clientWidth), 0, n - 1); if (i === last) return; if (last >= 0) haptic('tick'); last = i; dots.forEach((x, j) => x.classList.toggle('on', i === j)); pc.textContent = `${i + 1} of ${n}`; };
-    sc.addEventListener('scroll', sync, { passive: true }); sync();
-    p.querySelector('[data-x]').addEventListener('click', () => { p.classList.remove('on'); setTimeout(() => { p.hidden = true; p.innerHTML = ''; }, 280); });
   }
 
   // ------------------------------------------------------------------ export

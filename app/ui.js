@@ -153,9 +153,9 @@ export function sheetGestures(sh, close) {
 }
 
 /** iOS edge-swipe back on a pushed screen. */
-export function edgeSwipe(el, back) {
+export function edgeSwipe(el, back, ok = () => true) {
   let x0 = null, t0 = 0, dx = 0;
-  el.addEventListener('touchstart', e => { const t = e.touches[0]; if (t.clientX > 24) return; x0 = t.clientX; t0 = performance.now(); dx = 0; el.style.transition = 'none'; }, { passive: true });
+  el.addEventListener('touchstart', e => { const t = e.touches[0]; if (t.clientX > 24 || !ok()) return; x0 = t.clientX; t0 = performance.now(); dx = 0; el.style.transition = 'none'; }, { passive: true });
   el.addEventListener('touchmove', e => { if (x0 == null) return; dx = Math.max(0, e.touches[0].clientX - x0); el.style.transform = `translateX(${dx}px)`; }, { passive: true });
   el.addEventListener('touchend', () => {
     if (x0 == null) return; x0 = null; el.style.transition = ''; el.style.transform = '';

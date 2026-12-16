@@ -50,6 +50,10 @@ for (const s of steps) {
   if (s.startsWith('launch@')) { await W(+s.slice(7)); await snap(s.replace('@', '-')); continue; }
   if (s.startsWith('snap:')) { await snap(s.slice(5)); continue; }
   // click:<css selector>  ·  js:<expression run in the page>  ·  tapvf:<x%>,<y%>  ·  hold:<selector>
+  if (s.startsWith('hold:')) {         // hold:<selector> presses and holds for 650 ms (long press)
+    const b = await page.locator(s.slice(5)).first().boundingBox();
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down(); await W(650); await page.mouse.up(); await W(500); continue;
+  }
   if (s.startsWith('click:')) { await click(s.slice(6)); await W(700); continue; }
   if (s.startsWith('js:')) { await page.evaluate(s.slice(3)); await W(700); continue; }
   if (s.startsWith('tapvf:')) {

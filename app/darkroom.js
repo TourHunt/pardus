@@ -193,7 +193,24 @@ export class Darkroom {
     const el = this.el;
     el.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => { this.view.tab = b.dataset.tab; this.selecting = false; this.sel.clear(); haptic('select'); this.render(); }));
     el.querySelectorAll('[data-project]').forEach(b => b.addEventListener('click', () => { this.view = { name: 'project', id: +b.dataset.project }; this.render(); }));
+    // press and hold a photo to start selecting with it, as in Photos; moving the finger means a scroll, not a hold
+    let hold = null, held = false;
+    const endHold = () => { clearTimeout(hold?.t); hold = null; };
+    el.querySelectorAll('[data-photo]').forEach(b => {
+      b.addEventListener('pointerdown', e => {
+        held = false; endHold();
+        hold = { x: e.clientX, y: e.clientY, t: setTimeout(() => {
+          hold = null; held = true; const id = +b.dataset.photo;
+          if (!this.selecting) { this.selecting = true; this.sel = new Set([id]); haptic('medium'); this.render(); }
+          else { this.sel.has(id) ? this.sel.delete(id) : this.sel.add(id); haptic('select'); this.render(); }
+        }, 450) };
+      });
+      b.addEventListener('pointermove', e => { if (hold && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > 10) endHold(); });
+      ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => b.addEventListener(t, endHold));
+      b.addEventListener('contextmenu', e => e.preventDefault());
+    });
     el.querySelectorAll('[data-photo]').forEach(b => b.addEventListener('click', () => {
+      if (held) { held = false; return; }   // the hold already did its work
       const id = +b.dataset.photo;
       if (this.selecting) {
         this.sel.has(id) ? this.sel.delete(id) : this.sel.add(id); b.setAttribute('aria-selected', String(this.sel.has(id))); haptic('select');

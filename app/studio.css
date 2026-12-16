@@ -41,10 +41,10 @@
 .pj-export:active { transform: scale(.94); }
 
 /* the row of pages */
-.st-stage { position: relative; overflow-x: auto; overflow-y: hidden; display: flex; align-items: flex-start; padding-top: 6px; scrollbar-width: none; scroll-snap-type: x proximity; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
+.st-stage { position: relative; overflow-x: auto; overflow-y: hidden; display: flex; align-items: flex-start; padding-top: 6px; scrollbar-width: none; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
 .st-stage::-webkit-scrollbar { display: none; }
 .st-track { display: flex; align-items: flex-start; flex: none; transition: transform .45s var(--sheet); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: pan-x; }
-.pg { position: relative; flex: none; scroll-snap-align: center; transition: transform .32s var(--ease); }
+.pg { position: relative; flex: none; scroll-snap-align: center; scroll-snap-stop: always; transition: transform .32s var(--ease); }
 .pg-head { height: 34px; display: flex; align-items: center; justify-content: space-between; padding: 0 1px 6px; }
 .pg-grip, .pg-more { width: 32px; height: 26px; border-radius: 9px; display: grid; place-items: center; color: var(--ink2); background: rgba(255, 255, 255, .07); position: relative; transition: transform .14s var(--ease), background-color .15s, color .15s; }
 .pg-grip::before, .pg-more::before { content: ''; position: absolute; inset: -6px -4px; }
@@ -60,7 +60,7 @@
 .pg.lift { z-index: 3; transition: none; }
 .pg.lift .st-slide { transform: scale(.94); box-shadow: 0 22px 50px rgba(0, 0, 0, .6); }
 .pg.lift .pg-grip { background: var(--amber); color: #1a1206; }
-.st-add { flex: none; width: 52px; margin-left: 14px; border-radius: 14px; border: 1.5px dashed rgba(255, 255, 255, .18); color: var(--ink3); display: grid; place-items: center; transition: transform .14s var(--ease), color .15s, border-color .15s; }
+.st-add { flex: none; scroll-snap-align: end; width: 52px; margin-left: 14px; border-radius: 14px; border: 1.5px dashed rgba(255, 255, 255, .18); color: var(--ink3); display: grid; place-items: center; transition: transform .14s var(--ease), color .15s, border-color .15s; }
 .st-add:active { transform: scale(.95); color: var(--ink); border-color: rgba(255, 255, 255, .35); }
 .st-ed.drawing .st-stage { overflow: hidden; }
 .st-ed.drawing .pg-head, .st-ed.drawing .st-add { opacity: .25; pointer-events: none; }

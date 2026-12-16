@@ -132,9 +132,7 @@ b = await page.locator('.st-slide').nth(1).boundingBox();
 await page.mouse.click(b.x + b.width * 0.25, b.y + b.height * 0.5); await W(800);
 await click('.st-pickph >> nth=2'); await click('.st-pickph >> nth=3'); await click('[data-p="add"]'); await W(1500); await snap('grid-filled');
 
-// preview and export (downloads in a desktop browser: no share sheet)
-await click('[data-a="preview"]'); await W(900); await snap('preview');
-await click('.st-prev [data-x]'); await W(400);
+// export (downloads in a desktop browser: no share sheet)
 await page.evaluate(() => Object.defineProperty(navigator, 'canShare', { value: undefined, configurable: true }));
 await click('[data-a="export"]'); await W(500); await snap('export-sheet');
 await click('.action-sheet button[data-i="0"]'); await W(7000);
