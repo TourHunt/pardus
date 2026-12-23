@@ -1,0 +1,39 @@
+# Publishes the web app (app/) to GitHub Pages on every push to main: https://tourhunt.github.io/pardus/
+name: Web app
+
+on:
+  push:
+    branches: [main]
+    paths: ['app/**', '.github/workflows/pages.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Stamp the service worker
+        # server.mjs does the same locally: a new version makes phones fetch the new files
+        run: |
+          mkdir -p site && cp -r app/. site/
+          sed -i "s/__VERSION__/${GITHUB_SHA::12}/" site/sw.js
+          grep -q "${GITHUB_SHA::12}" site/sw.js
+          touch site/.nojekyll
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4
