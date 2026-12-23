@@ -301,13 +301,22 @@ export class FilmRenderer {
     const lens = P.format.lens, lensAmt = P.opts.lens;
     const sigLens = lensAmt * lens.blurUm / umPerPx;
     const sigFilm = P.stock.mtf50.map(f => 187.4 / f / umPerPx); // MTF50 -> gaussian sigma (um), to px
-    const sigma = sigFilm.map(s => Math.sqrt(s * s + sigLens * sigLens));
-    const edgeGrow = 1 + (lens.edgeBlur - 1) * lensAmt * (sigLens / Math.max(...sigma));
-    const edgeSig = 12 / umPerPx; // DIR inhibitor diffusion, ~12 um
-    // Selwyn: sigma^2 x area is constant, so the datasheet RMS (48 um aperture) sets the per-pixel sigma once the
-    // grain's correlation area is known: 4*pi*r^2 for this Gaussian field, or the pixel itself if that is larger.
-    const grainR = P.grain.clumpUm / umPerPx;
-    const aPx = umPerPx * umPerPx, aClump = 4 * Math.PI * P.grain.clumpUm ** 2;
+    const sigPhys = sigFilm.map(s => Math.sqrt(s * s + sigLens * sigLens));
+    // Rendered as a sharp scan, not a projector blow-up: a small gauge (8mm is ~5 mm wide) enlarged to a phone-sized
+    // photo would be blurred by several pixels and read as out of focus. Softness is capped relative to the output
+    // (~0.75 px at 3000 px, so preview and full size match) with a soft knee; 35mm and larger stay physical.
+    const long = Math.max(W, H), cap = 0.25 * long / 1000, knee = s => s / Math.sqrt(1 + (s / cap) ** 2);
+    const sigma = sigPhys.map(knee);
+    const edgeGrow = 1 + (lens.edgeBlur - 1) * lensAmt * (sigLens / Math.max(...sigPhys));
+    // DIR inhibitor diffusion (~12 um) gives film its edge acutance; kept to a pixel or so, and at half strength in
+    // the final pass, it reads as crispness rather than drawn outlines and halos.
+    const edgeSig = Math.min(12 / umPerPx, 0.35 * long / 1000);
+    // Grain is drawn fine and crisp (as a good scan shows it), at most ~1.2 px at 3000 px but never single-pixel.
+    // Selwyn: sigma^2 x area is constant, so the datasheet RMS (48 um aperture) sets the per-pixel sigma from the
+    // rendered clump's area (4*pi*r^2 for this Gaussian field, or the pixel itself if larger): smaller, sharper
+    // clumps, the same overall graininess.
+    const grainR = Math.min(P.grain.clumpUm / umPerPx, Math.max(1, 0.4 * long / 1000));
+    const aPx = umPerPx * umPerPx, aClump = 4 * Math.PI * (grainR * umPerPx) ** 2;
     const grainSig = P.grain.rms.map(r => r * Math.sqrt(P.grain.A48 / Math.max(aPx, aClump)));
 
     // ---- halation: drive at low resolution over the full frame, blurred wide --------------------
@@ -408,7 +417,7 @@ export class FilmRenderer {
   }
 
   #finalUniforms(a, P, grainSig, grainR, seed) {
-    a.m3('uInter', P.interimage); a.f('uEdge', P.edge);
+    a.m3('uInter', P.interimage); a.f('uEdge', P.edge * 0.5);
     a.v3('uDmin', P.curves.map(c => c.dmin)); a.v3('uSpan', P.curves.map(c => c.span));
     a.v3('uGrain', grainSig); a.f('uGrainR', grainR); a.f('uGrainCorr', P.grain.corr ?? 0.75); a.f('uBW', P.bw ? 1 : 0); a.f('uSeed', seed);
     const dye = [], view = [];
