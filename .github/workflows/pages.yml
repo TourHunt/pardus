@@ -1,4 +1,4 @@
-# Publishes the web app (app/) to GitHub Pages on every push to main: https://tourhunt.github.io/pardus/
+# Publishes the web app (app/) to GitHub Pages on every push to main: https://pardus-cam.github.io/
 name: Web app
 
 on:
