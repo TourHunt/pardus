@@ -401,8 +401,9 @@ class Editor {
     el.querySelector('[data-e="undo"]').addEventListener('click', () => this.undo());
     el.querySelector('[data-e="redo"]').addEventListener('click', () => this.redo());
     el.querySelector('[data-e="more"]').addEventListener('click', () => this.more());
-    // The picture, Photos-style: tap hides the tools to see it whole (tap again brings them back), double-tap
-    // zooms in where you tapped and a drag then pans, press and hold shows the original.
+    // The picture, Photos-style: tap hides the tools to see it whole (tap again brings them back), pinch zooms
+    // (up to 6x, around your fingers), double-tap zooms in where you tapped or back out, a drag pans when zoomed,
+    // press and hold shows the original.
     let holdT = 0, tapT = 0, lastTap = 0, p = null;
     const Zm = { s: 1, x: 0, y: 0 };
     const zoomTo = (s, cx = 0, cy = 0) => {
@@ -420,20 +421,47 @@ class Editor {
       const cv = this.stage.querySelector('canvas.ed-canvas'); if (!cv) return;
       cv.style.transition = animate ? 'transform .32s var(--ease)' : 'none';
       cv.style.transform = Zm.s > 1 ? `translate(${Zm.x}px, ${Zm.y}px) scale(${Zm.s})` : '';
+      const z = Zm.s > 1.01; if (z !== this.zoomed) { this.zoomed = z; if (!pts.size) this.draw(); }  // zoomed: render at full size
     };
-    this.resetZoom = () => { Zm.s = 1; Zm.x = Zm.y = 0; paintZoom(false); };
+    const pts = new Map(); let pin = null;
+    this.stage.addEventListener('gesturestart', e => e.preventDefault(), { passive: false }); // no Safari page zoom
+    this.resetZoom = () => { Zm.s = 1; Zm.x = Zm.y = 0; paintZoom(true); };
     this.stage.addEventListener('pointerdown', e => {
       if (this.tool === 'crop' || e.target.closest('.crop-box, button')) return;
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      try { this.stage.setPointerCapture(e.pointerId); } catch { /* fine */ }
+      if (pts.size === 2) {                // second finger: a pinch takes over from tap, hold and pan
+        clearTimeout(holdT); clearTimeout(tapT); lastTap = 0; this.before(false); p = null;
+        const cv = this.stage.querySelector('canvas.ed-canvas'); if (!cv) return;
+        const r = cv.getBoundingClientRect(), [a, b] = [...pts.values()];
+        pin = { d0: Math.hypot(b.x - a.x, b.y - a.y) || 1, s0: Zm.s, x0: Zm.x, y0: Zm.y, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2,
+          cx: r.left + r.width / 2 - Zm.x, cy: r.top + r.height / 2 - Zm.y, edge: false };
+        return;
+      }
+      if (pts.size > 2) return;
       p = { x: e.clientX, y: e.clientY, t: performance.now(), zx: Zm.x, zy: Zm.y, moved: false };
       holdT = setTimeout(() => { if (p && !p.moved) { p.held = true; this.before(true); } }, 220);
     });
     this.stage.addEventListener('pointermove', e => {
+      if (pts.has(e.pointerId)) pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pin && pts.size >= 2) {
+        const [a, b] = [...pts.values()], d = Math.hypot(b.x - a.x, b.y - a.y), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+        const raw = pin.s0 * d / pin.d0, sc = Math.max(1, Math.min(6, raw));
+        if ((raw > 6 || raw < 1) !== pin.edge) { pin.edge = !pin.edge; if (pin.edge) haptic('edge'); }
+        // keep the spot that was under your fingers under them as they spread and move
+        const u = (pin.mx - pin.cx - pin.x0) / pin.s0, v = (pin.my - pin.cy - pin.y0) / pin.s0;
+        Zm.s = sc; Zm.x = mx - pin.cx - u * sc; Zm.y = my - pin.cy - v * sc;
+        if (sc <= 1) Zm.x = Zm.y = 0;
+        clampPan(); paintZoom(false); return;
+      }
       if (!p) return;
       const dx = e.clientX - p.x, dy = e.clientY - p.y;
       if (!p.moved && Math.hypot(dx, dy) > 8) { p.moved = true; clearTimeout(holdT); }
       if (p.moved && Zm.s > 1) { Zm.x = p.zx + dx; Zm.y = p.zy + dy; clampPan(); paintZoom(false); }
     });
     const up = e => {
+      pts.delete(e.pointerId);
+      if (pin) { if (pts.size < 2) { pin = null; p = null; if (Zm.s < 1.05) this.resetZoom(); else this.draw(); } return; }
       clearTimeout(holdT); this.before(false);
       if (!p) return; const q = p; p = null;
       if (e.type !== 'pointerup' || q.held || q.moved || performance.now() - q.t > 300) return;
@@ -553,7 +581,7 @@ class Editor {
     cancelAnimationFrame(this.raf);
     this.raf = requestAnimationFrame(() => {
       const crop = this.tool === 'crop';
-      const { W, H } = this.dev.render(effectiveAdjust(this.state), { longEdge: fast ? 1100 : 1800, ignoreCrop: crop });
+      const { W, H } = this.dev.render(effectiveAdjust(this.state), { longEdge: fast ? 1100 : this.zoomed ? 4096 : 1800, ignoreCrop: crop });
       this.fit(this.canvas, W, H);
       if (crop) this.cropUI(); else this.cropLayer.innerHTML = '';
       if (!fast && this.tool === 'light') this.histogram();
